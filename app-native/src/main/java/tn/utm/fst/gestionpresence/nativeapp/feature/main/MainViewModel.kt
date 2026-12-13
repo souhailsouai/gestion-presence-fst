@@ -135,6 +135,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun restore() {
         viewModelScope.launch {
             setLoading(true)
+            // Ouverture instantanée : l'accueil s'affiche avec les données de la dernière ouverture,
+            // une barre fine indique la mise à jour en cours (les enregistrements attendent la fin).
+            if (_state.value.data == null) repository.cachedStart()?.let { (profile, data) ->
+                _state.value = _state.value.copy(screen = AppScreen.HOME, loading = true, online = repository.isOnline(), profile = profile, data = data,
+                    reports = repository.reports(data), biometricEnabled = repository.biometricEnabled, error = null)
+            }
             try {
                 val bundle = repository.restore()
                 if (bundle == null) {
@@ -143,7 +149,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     continueAfterLogin(bundle)
                 }
             } catch (error: Throwable) {
-                handle(error, fallbackScreen = AppScreen.LOGIN)
+                // Sans Internet, l'accueil déjà affiché reste consultable (les enregistrements demanderont la connexion).
+                val offline = _state.value.data != null && error is ApiException && error.code == "NETWORK_UNAVAILABLE"
+                handle(error, fallbackScreen = if (offline) null else AppScreen.LOGIN)
             }
         }
     }
@@ -559,7 +567,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 mfaFactorId = enrollment.factorId
             )
         } else {
-            loadApplication(AppScreen.HOME, bundle.factors)
+            // Si l'accueil était déjà affiché (ouverture instantanée), on reste sur l'écran choisi entre-temps.
+            val keep = _state.value.screen.takeIf { _state.value.data != null && it !in setOf(AppScreen.LOGIN, AppScreen.LOCKED, AppScreen.MFA_ENROLL, AppScreen.MFA_CHALLENGE) }
+            loadApplication(keep ?: AppScreen.HOME, bundle.factors)
         }
     }
 

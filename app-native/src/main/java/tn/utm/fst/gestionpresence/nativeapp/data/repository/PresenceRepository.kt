@@ -28,12 +28,18 @@ import tn.utm.fst.gestionpresence.nativeapp.core.model.UserProfile
 import tn.utm.fst.gestionpresence.nativeapp.core.security.SecureSessionStore
 import tn.utm.fst.gestionpresence.nativeapp.data.remote.OnlineApiClient
 import java.time.LocalDate
+import java.io.File
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.util.UUID
 
 class PresenceRepository(context: Context) {
     private val appContext = context.applicationContext
     private val api = OnlineApiClient()
     private val sessionStore = SecureSessionStore(appContext)
+    /** Dernières données affichées (chiffrées, propres à cet utilisateur) : l'accueil s'ouvre aussitôt, puis se met à jour. */
+    private val cacheFile = File(appContext.filesDir, "donnees_accueil_v1.bin")
+    private val cacheJson = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private var activeSession: AuthSession? = null
     private var activeProfile: UserProfile? = null
 
@@ -62,6 +68,35 @@ class PresenceRepository(context: Context) {
         return LoginBundle(session, profile, api.mfaFactors(session))
     }
 
+    /** Ouverture instantanée : profil et données de la dernière ouverture, si la session enregistrée est la même
+     *  (et déjà validée par la double authentification si elle est requise). Rien n'est lu sur le réseau. */
+    suspend fun cachedStart(): Pair<UserProfile, RepositoryData>? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { cachedStartNow() }
+
+    private fun cachedStartNow(): Pair<UserProfile, RepositoryData>? = runCatching {
+        val session = sessionStore.load() ?: return null
+        if (!cacheFile.exists()) return null
+        val plain = sessionStore.decrypt(cacheFile.readBytes()) ?: return null
+        val c = cacheJson.decodeFromString(CachedStart.serializer(), plain.decodeToString())
+        if (c.userId != session.userId || c.profile.accountState != "active") return null
+        if (c.profile.mfaRequired && api.assuranceLevel(session) != "aal2") return null
+        // Les actions lancées pendant la mise à jour utilisent la session enregistrée (renouvelée si besoin).
+        if (activeSession == null) { activeSession = session; activeProfile = c.profile }
+        c.profile to hideS1(c.data)
+    }.getOrNull()
+
+    private suspend fun saveCache(data: RepositoryData) {
+        val session = activeSession ?: return
+        val profile = activeProfile ?: return
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching {
+            val text = cacheJson.encodeToString(CachedStart.serializer(), CachedStart(session.userId, profile, data))
+            val tmp = File(cacheFile.parentFile, cacheFile.name + ".tmp")
+            tmp.writeBytes(sessionStore.encrypt(text.encodeToByteArray()))
+            tmp.renameTo(cacheFile)
+        } }
+    }
+
+    private fun clearCache() { runCatching { cacheFile.delete() } }
+
     suspend fun restore(): LoginBundle? {
         requireOnline()
         var session = sessionStore.load() ?: return null
@@ -85,6 +120,7 @@ class PresenceRepository(context: Context) {
             LoginBundle(session, profile, factors)
         }.getOrElse {
             sessionStore.clear()
+            clearCache()
             activeSession = null
             activeProfile = null
             null
@@ -96,6 +132,7 @@ class PresenceRepository(context: Context) {
         activeSession = null
         activeProfile = null
         sessionStore.clearAll()
+        clearCache()
     }
 
     /** Verrouille l'application sans fermer la session serveur (réouverture par empreinte). */
@@ -201,9 +238,9 @@ class PresenceRepository(context: Context) {
         requireOnline()
         prefetched?.let { (at, data) ->
             prefetched = null
-            if (System.currentTimeMillis() - at < 20_000) return data
+            if (System.currentTimeMillis() - at < 20_000) return data.also { saveCache(it) }
         }
-        return loadWith(authorizedSession())
+        return loadWith(authorizedSession()).also { saveCache(it) }
     }
 
     private suspend fun loadWith(session: AuthSession): RepositoryData {
@@ -505,6 +542,11 @@ data class LoginBundle(
 
 const val S1_HIDDEN_FROM = "2026-12-12"
 
+/** Contenu du fichier d'ouverture rapide. */
+@Serializable
+data class CachedStart(val userId: String, val profile: UserProfile, val data: RepositoryData)
+
+@Serializable
 data class RepositoryData(
     val contract: AppContract,
     val classes: List<AcademicClass>,

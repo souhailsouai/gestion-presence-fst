@@ -59,6 +59,19 @@ class SecureSessionStore(context: Context) {
         )
     }.getOrNull()
 
+    /** Chiffre un contenu (AES-GCM, clé du Keystore) : 12 octets d'IV puis le texte chiffré. */
+    fun encrypt(plain: ByteArray): ByteArray {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        return cipher.iv + cipher.doFinal(plain)
+    }
+
+    fun decrypt(blob: ByteArray): ByteArray? = runCatching {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, blob, 0, 12))
+        cipher.doFinal(blob, 12, blob.size - 12)
+    }.getOrNull()
+
     fun hasSession(): Boolean = preferences.contains(KEY_CIPHERTEXT)
 
     /** Déverrouillage biométrique : la session reste chiffrée par le Keystore, l'empreinte en conditionne l'ouverture. */
