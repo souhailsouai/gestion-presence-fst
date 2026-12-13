@@ -1,0 +1,6 @@
+{
+  "version": "2.29.1",
+  "notes": "Ouverture instantanée : l'accueil s'affiche aussitôt avec les données de la dernière ouverture, puis se met à jour (barre fine en haut). Si votre application est antérieure à la version 2.13.0, désinstallez-la d'abord une seule fois.",
+  "apk": "Presence-FST.apk",
+  "size": 3424627
+}
