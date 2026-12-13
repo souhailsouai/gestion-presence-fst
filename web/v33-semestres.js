@@ -138,9 +138,13 @@
       const editing=document.querySelector('.v33-modal')||document.activeElement?.closest?.('#v33-root input,#v33-root select,#v33-root textarea');
       if(editing)return;state.data=d;state.hash=h;renderView();toast('Mis à jour avec les dernières modifications');}catch(_){}
   }
-  function startSync(){stopSync();state.timer=setInterval(sync,15000);}
+  /* Économie de transfert : mise à jour toutes les 60 s (au lieu de 15 s), et au retour sur la page
+     au plus une fois toutes les 20 s. Les modifications faites ici s'affichent toujours tout de suite. */
+  const SYNC_MS=60000,REFOCUS_MS=20000;let lastSync=0;
+  function startSync(){stopSync();lastSync=Date.now();state.timer=setInterval(()=>{lastSync=Date.now();sync();},SYNC_MS);}
   function stopSync(){if(state.timer)clearInterval(state.timer);state.timer=null;}
-  root.addEventListener('focus',()=>sync());document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();});
+  function syncSoon(){if(Date.now()-lastSync<REFOCUS_MS)return;lastSync=Date.now();sync();}
+  root.addEventListener('focus',syncSoon);document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncSoon();});
 
   /* Action immédiate : on applique localement, on réaffiche, puis on enregistre. En cas d'erreur, on recharge. */
   async function mutate(label,local,remote){
