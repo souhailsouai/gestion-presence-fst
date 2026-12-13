@@ -1,6 +1,6 @@
 {
-  "version": "2.28.0",
-  "notes": "Passage au S2 : le S1 et LPC3 sont masqués (ils restent consultables par l'administrateur avec « Archives S1 »). Si votre application est antérieure à la version 2.13.0, désinstallez-la d'abord une seule fois.",
+  "version": "2.29.0",
+  "notes": "Déroulement des TP réglable par l'administrateur de chaque espace : séries de manipulations (ex. Mécanique des fluides / Électromagnétisme), nombre de groupes et de séances, alternance ou blocs, première séance de chaque classe, et grille modifiable case par case. Si votre application est antérieure à la version 2.13.0, désinstallez-la d'abord une seule fois.",
   "apk": "Presence-FST.apk",
   "size": 3408243
 }

@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -82,6 +84,8 @@ import tn.utm.fst.gestionpresence.nativeapp.feature.s2.S2Snapshot
 import tn.utm.fst.gestionpresence.nativeapp.feature.s2.S2_MIN
 import tn.utm.fst.gestionpresence.nativeapp.feature.s2.Station
 import tn.utm.fst.gestionpresence.nativeapp.feature.s2.Manip
+import tn.utm.fst.gestionpresence.nativeapp.feature.s2.ROT_MODELS
+import tn.utm.fst.gestionpresence.nativeapp.feature.s2.manipNo
 import tn.utm.fst.gestionpresence.nativeapp.ui.theme.Uphf
 import java.time.LocalDate
 
@@ -170,10 +174,11 @@ fun S2AdminScreen(state: tn.utm.fst.gestionpresence.nativeapp.feature.main.MainU
         when (tab) {
             "dates" -> { item { ImportCalendarButton(::run, viewModel) }; datesTab(s, ::run, viewModel) }
             "groupes" -> groupsTab(s, ::run, viewModel)
-            "creneaux" -> item { SlotsEditor(s) { rows ->
+            "creneaux" -> { item { SlotsEditor(s) { rows ->
                 val moved = rows.filter { r -> s.slots.firstOrNull { it.className == r.className }?.let { it.start != r.start || it.end != r.end } == true }.map { it.className }
                 // Nouvel horaire : le serveur l'applique aux séances à venir (planning, appel, PDF) ; on recharge aussi l'accueil.
                 run(if (moved.isEmpty()) "Créneaux enregistrés." else "Créneaux enregistrés. Nouvel horaire appliqué aux séances à venir de ${moved.joinToString()}.", moved.isNotEmpty()) { viewModel.s2.saveSlots(rows); null } } }
+                item { GridEditor(s) { cls, cells -> run(if (cells.isEmpty()) "Déroulement automatique rétabli pour $cls." else "Grille de $cls enregistrée : elle s’appliquera à la prochaine génération ou au prochain recalcul.", false) { viewModel.s2.saveGrid(cls, cells); null } } } }
             "postes" -> {
                 item { StationsEditor(s, { day -> viewModel.s2.stationsFromS1(day) }) { rows -> run("Enseignants enregistrés. Pensez à recalculer le planning.", false) { viewModel.s2.saveStations(rows); null } } }
                 item { RecapIntervenants(s) { rows -> run("Intervenants enregistrés. Pensez à recalculer le planning.", false) { viewModel.s2.saveStations(rows); null } } }
@@ -374,28 +379,104 @@ private fun SlotsEditor(s: S2Snapshot, onSave: (List<ClassSlot>) -> Unit) {
                     FilterChip(c.mode == "alternance", { rows[i] = c.copy(mode = "alternance") }, label = { Text("Alternance") })
                     FilterChip(c.mode == "bloc", { rows[i] = c.copy(mode = "bloc") }, label = { Text("Bloc") })
                 }
-                // Groupes de la classe = manipulations (rotation complète) : 4, 5 ou 6.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Groupes / manips", color = Uphf.Text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    val cur = c.groupCount ?: s.settings.groupCount
-                    listOf(4, 5, 6).forEach { n ->
-                        FilterChip(cur == n, { rows[i] = c.copy(groupCount = n) }, label = { Text("$n") },
+                // Déroulement de la classe (V56) : groupes, séances par étudiant, modèle, première séance.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    var g by remember(c.className, s) { mutableStateOf((c.groupCount ?: s.groupsOf(c.className)).toString()) }
+                    var n by remember(c.className, s) { mutableStateOf(c.sessionCount?.toString().orEmpty()) }
+                    OutlinedTextField(g, { v -> g = v.filter(Char::isDigit).take(2); g.toIntOrNull()?.takeIf { it in 1..12 }?.let { rows[i] = rows[i].copy(groupCount = it) } },
+                        label = { Text("Groupes") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                    OutlinedTextField(n, { v -> n = v.filter(Char::isDigit).take(2); rows[i] = rows[i].copy(sessionCount = n.toIntOrNull()?.takeIf { it in 1..30 }) },
+                        label = { Text("Séances") }, placeholder = { Text(s.rotations[c.className]?.sessions?.toString() ?: "auto") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                    var fd by remember(c.className, s) { mutableStateOf(c.firstDate?.let(::frDate).orEmpty()) }
+                    OutlinedTextField(fd, { v -> fd = v.take(10); rows[i] = rows[i].copy(firstDate = isoDate(fd)) }, label = { Text("1re séance") }, placeholder = { Text("jj/mm/aaaa") },
+                        singleLine = true, isError = fd.isNotBlank() && isoDate(fd) == null, modifier = Modifier.weight(1.4f))
+                }
+                Text("Déroulement", color = Uphf.Text, style = MaterialTheme.typography.bodyMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(ROT_MODELS.entries.toList()) { (k, l) ->
+                        FilterChip(c.rotation == k, { rows[i] = rows[i].copy(rotation = k) }, label = { Text(l) },
                             colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Uphf.Teal, selectedLabelColor = Uphf.OnTeal))
                     }
                 }
             }
         }
-        // Une classe à 6 groupes a besoin des manipulations M1…M6.
+        // En rotation simple sans nombre de séances, la classe utilise M1…Mn (n = groupes) : ces manipulations doivent exister.
         val have = s.manips.filter { it.active }.map { it.code }.toSet()
-        val lack = (1..(rows.maxOfOrNull { it.groupCount ?: s.settings.groupCount } ?: 0)).map { "M$it" }.filter { it !in have }
+        val lack = (1..(rows.filter { it.rotation == "rotation" && it.sessionCount == null }.maxOfOrNull { it.groupCount ?: s.settings.groupCount } ?: 0)).map { "M$it" }.filter { it !in have }
         if (lack.isNotEmpty()) Text("Ajoutez la manipulation ${lack.joinToString()} (onglet Manipulations).", color = Uphf.Bad)
+        if (rows.any { it.rotation != "rotation" } && s.manips.filter { it.active }.map { it.series.orEmpty().trim() }.distinct().size < 2)
+            Text("Pour « alternance » ou « blocs », indiquez la série de chaque manipulation (onglet Manipulations).", color = Uphf.Ochre)
+        val badDate = rows.filter { it.firstDate != null && it.firstDate < S2_MIN }.map { it.className }
+        if (badDate.isNotEmpty()) Text("${badDate.joinToString()} : la première séance ne peut pas précéder le 11/01/2027.", color = Uphf.Bad)
         val shrink = rows.filter { r -> s.members.any { it.className == r.className && it.status == "actif" && it.groupNo > (r.groupCount ?: s.settings.groupCount) } }.map { it.className }
         if (shrink.isNotEmpty()) Text("Après l’enregistrement, « Équilibrer » les groupes de ${shrink.joinToString()}.", color = Uphf.Ochre)
         val clash = rows.filter { it.active }.groupBy { it.pairKey }.filter { (_, l) -> l.map { it.weekday }.distinct().size > 1 }.keys
         if (clash.isNotEmpty()) Text("Attention : « ${clash.joinToString()} » regroupe des classes de jours différents.", color = Uphf.Bad)
-        Button(onClick = { onSave(rows.toList()) }, shape = RoundedCornerShape(50), colors = ButtonDefaults.buttonColors(containerColor = Uphf.Teal), modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = { onSave(rows.toList()) }, enabled = badDate.isEmpty(), shape = RoundedCornerShape(50), colors = ButtonDefaults.buttonColors(containerColor = Uphf.Teal), modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Save, null); Spacer(Modifier.width(8.dp)); Text("Enregistrer les créneaux")
         }
+    }
+}
+
+/** jj/mm/aaaa ↔ aaaa-mm-jj ; null si la date est incomplète ou invalide. */
+private fun isoDate(fr: String): String? = Regex("^(\\d{1,2})/(\\d{1,2})/(\\d{4})$").find(fr.trim())?.destructured?.let { (d, m, y) ->
+    runCatching { java.time.LocalDate.of(y.toInt(), m.toInt(), d.toInt()).toString() }.getOrNull() }
+private fun frDate(iso: String): String = runCatching { val x = java.time.LocalDate.parse(iso.take(10)); "%02d/%02d/%04d".format(x.dayOfMonth, x.monthValue, x.year) }.getOrDefault(iso)
+
+/* ---------------- Déroulement des manipulations (V56) : séance × groupe → manipulation ---------------- */
+
+@Composable
+private fun GridEditor(s: S2Snapshot, onSave: (String, Map<Pair<Int, Int>, String>) -> Unit) {
+    val classes = s.slots.map { it.className }
+    if (classes.isEmpty()) return
+    var cls by rememberSaveable { mutableStateOf(classes.first()) }
+    if (cls !in classes) cls = classes.first()
+    val r = s.rotations[cls]
+    val codes = s.manips.filter { it.active }.map { it.code }
+    val cells = remember(s, cls) { mutableStateMapOf<Pair<Int, Int>, String>().apply { r?.grid?.forEachIndexed { t, row -> row.forEachIndexed { g, c -> put(t + 1 to g + 1, c) } } } }
+    Panel("Déroulement des manipulations", "Pour chaque séance, la manipulation de chaque groupe. Rotation simple : chaque groupe avance d’une manipulation à chaque séance. Séries en alternance : une partie des groupes sur une série, les autres sur l’autre, puis on inverse. Séries par blocs : toute une série, puis la suivante. Touchez une case pour la changer ; la grille s’applique à la prochaine génération ou au prochain recalcul.") {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(classes) { c -> FilterChip(c == cls, { cls = c }, label = { Text(c) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Uphf.Teal, selectedLabelColor = Uphf.OnTeal)) }
+        }
+        if (r == null || r.grid.isEmpty()) { Text("Enregistrez d’abord les créneaux de cette classe.", color = Uphf.Muted); return@Panel }
+        Text("$cls : ${r.groups} groupes · ${r.sessions} séances par étudiant · ${ROT_MODELS[r.model] ?: r.model}" + (s.slots.firstOrNull { it.className == cls }?.firstDate?.let { " · 1re séance le ${frDate(it)}" } ?: ""),
+            color = Uphf.Text, style = MaterialTheme.typography.bodySmall)
+        r.warnings.forEach { Text(it, color = Uphf.Ochre, style = MaterialTheme.typography.bodySmall) }
+        Row(Modifier.fillMaxWidth()) {
+            Spacer(Modifier.weight(0.8f))
+            (1..r.groups).forEach { g -> Text("G$g", fontWeight = FontWeight.Bold, color = Uphf.Title, modifier = Modifier.weight(1f)) }
+        }
+        val series = s.manips.associate { it.code to it.series.orEmpty() }
+        (1..r.sessions).forEach { t ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("S$t", fontWeight = FontWeight.Bold, color = Uphf.Title, modifier = Modifier.weight(0.8f))
+                (1..r.groups).forEach { g ->
+                    var open by remember(cls, t, g) { mutableStateOf(false) }
+                    val cur = cells[t to g].orEmpty()
+                    val changed = cur != r.auto.getOrNull(t - 1)?.getOrNull(g - 1)
+                    Box(Modifier.weight(1f).padding(2.dp)) {
+                        OutlinedButton(onClick = { open = true }, shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(horizontal = 2.dp), modifier = Modifier.fillMaxWidth()) {
+                            Text(cur, color = if (changed) Uphf.Ochre else Uphf.Teal, fontWeight = if (changed) FontWeight.ExtraBold else FontWeight.Bold)
+                        }
+                        DropdownMenu(open, { open = false }) {
+                            codes.forEach { c -> DropdownMenuItem(text = { Text(c + (s.manips.firstOrNull { it.code == c }?.title?.let { " — $it" } ?: "") + (series[c]?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")) }, onClick = { open = false; cells[t to g] = c }) }
+                        }
+                    }
+                }
+            }
+        }
+        // Contrôle immédiat : pas deux groupes sur la même manipulation à une séance, pas deux fois la même manipulation pour un groupe.
+        val issues = (1..r.sessions).mapNotNull { t -> (1..r.groups).map { cells[t to it] }.groupingBy { it }.eachCount().filter { it.value > 1 }.keys.takeIf { it.isNotEmpty() }?.let { "Séance $t : ${it.joinToString()} pour deux groupes." } } +
+            (1..r.groups).mapNotNull { g -> (1..r.sessions).map { cells[it to g] }.groupingBy { it }.eachCount().filter { it.value > 1 }.keys.takeIf { it.isNotEmpty() }?.let { "G$g : ${it.joinToString()} deux fois." } }
+        Text(if (issues.isEmpty()) "Chaque groupe fait des manipulations différentes, sans doublon à une même séance." else issues.joinToString(" "),
+            color = if (issues.isEmpty()) Uphf.Teal else Uphf.Ochre, style = MaterialTheme.typography.bodySmall)
+        Button(onClick = {
+            onSave(cls, cells.filter { (k, v) -> v != r.auto.getOrNull(k.first - 1)?.getOrNull(k.second - 1) })
+        }, shape = RoundedCornerShape(50), colors = ButtonDefaults.buttonColors(containerColor = Uphf.Teal), modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Save, null); Spacer(Modifier.width(8.dp)); Text("Enregistrer la grille")
+        }
+        OutlinedButton(onClick = { onSave(cls, emptyMap()) }, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth()) { Text("Rétablir le déroulement automatique") }
     }
 }
 
@@ -455,7 +536,9 @@ private fun RecapIntervenants(s: S2Snapshot, onSave: (List<Station>) -> Unit) {
     val days = s.slots.filter { it.active }.map { it.weekday }.distinct().sorted().ifEmpty { listOf(1, 4, 5) }
     val codes = s.manips.filter { it.active }.map { it.code }
     // choix[enseignant to jour] = code de la manipulation
-    val pick = remember(s) { mutableStateMapOf<Pair<String, Int>, String>().apply { s.stations.forEach { st -> st.teacherId?.let { put(it to st.weekday, st.code) } } } }
+    val pick = remember(s) { mutableStateMapOf<Pair<String, Int>, String>().apply { s.stations.filter { it.code in codes }.sortedByDescending { manipNo(it.code) }.forEach { st -> st.teacherId?.let { put(it to st.weekday, st.code) } } } }
+    // Un enseignant sur plusieurs manipulations le même jour (ex. séries) : affiché tel quel, modifiable dans les fiches du jour.
+    val multi = s.stations.filter { it.teacherId != null && it.code in codes }.groupBy { it.teacherId!! to it.weekday }.filterValues { it.size > 1 }.mapValues { (_, l) -> l.map { it.code }.sortedBy(::manipNo) }
     var err by remember { mutableStateOf<String?>(null) }
     Panel("Intervenants par jour", "Comme au S1 : la manipulation de chaque enseignant, jour par jour. Touchez une case pour la changer.") {
         val missing = days.flatMap { d -> codes.filter { c -> pick.none { it.key.second == d && it.value == c } }.map { "${DAY_LABEL[d]} $it" } }
@@ -469,6 +552,8 @@ private fun RecapIntervenants(s: S2Snapshot, onSave: (List<Station>) -> Unit) {
                 Text(t.name, color = Uphf.Text, style = MaterialTheme.typography.bodySmall, maxLines = 2, modifier = Modifier.weight(1.6f))
                 days.forEach { d ->
                     var open by remember(t.id, d) { mutableStateOf(false) }
+                    val several = multi[t.id to d]
+                    if (several != null) Text(several.joinToString(" + "), color = Uphf.Teal, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(2.dp)) else
                     Box(Modifier.weight(1f).padding(2.dp)) {
                         val cur = pick[t.id to d]
                         OutlinedButton(onClick = { open = true }, shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(horizontal = 4.dp), modifier = Modifier.fillMaxWidth()) {
@@ -484,12 +569,13 @@ private fun RecapIntervenants(s: S2Snapshot, onSave: (List<Station>) -> Unit) {
         }
         err?.let { Text(it, color = Uphf.Bad) }
         Button(onClick = {
-            val dup = days.flatMap { d -> codes.mapNotNull { c -> pick.count { it.key.second == d && it.value == c }.takeIf { it > 1 }?.let { "${DAY_LABEL[d]} $c" } } }
+            val dup = days.flatMap { d -> codes.mapNotNull { c -> pick.count { it.key.second == d && it.value == c && it.key !in multi }.takeIf { it > 1 }?.let { "${DAY_LABEL[d]} $c" } } }
             if (dup.isNotEmpty()) { err = "Une manipulation ne peut avoir qu’un enseignant par jour : ${dup.joinToString(", ")}"; return@Button }
             err = null
             onSave(days.flatMap { d -> codes.map { c ->
                 val old = s.stations.firstOrNull { it.weekday == d && it.code == c }
-                Station(d, c, pick.entries.firstOrNull { it.key.second == d && it.value == c }?.key?.first, old?.room)
+                val keep = multi.entries.firstOrNull { it.key.second == d && c in it.value }?.key?.first
+                Station(d, c, keep ?: pick.entries.firstOrNull { it.key.second == d && it.value == c && it.key !in multi }?.key?.first, old?.room)
             } })
         }, shape = RoundedCornerShape(50), colors = ButtonDefaults.buttonColors(containerColor = Uphf.Teal), modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Save, null); Spacer(Modifier.width(8.dp)); Text("Enregistrer les intervenants")
@@ -501,13 +587,14 @@ private fun RecapIntervenants(s: S2Snapshot, onSave: (List<Station>) -> Unit) {
 @Composable
 private fun ManipsEditor(s: S2Snapshot, onSave: (List<Manip>) -> Unit) {
     val edits = remember(s) { mutableStateListOf<Manip>().apply { addAll(s.manips) } }
-    Panel("Manipulations du S2", "Donnez un nom à chaque manipulation : il apparaît dans le planning PDF et le cahier de présence.") {
+    Panel("Manipulations du S2", "Donnez un nom à chaque manipulation : il apparaît dans le planning PDF et le cahier de présence. La série (facultative) sert aux déroulements par séries, réglés dans Créneaux.") {
         edits.forEachIndexed { i, m ->
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Uphf.TealSoft.copy(alpha = 0.5f)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(m.code, fontWeight = FontWeight.ExtraBold, color = Uphf.Teal, modifier = Modifier.width(40.dp))
                     OutlinedTextField(m.title.orEmpty(), { edits[i] = m.copy(title = it.take(120)) }, label = { Text("Intitulé") }, placeholder = { Text("ex. Prisme") }, singleLine = true, modifier = Modifier.weight(1f))
                 }
+                OutlinedTextField(m.series.orEmpty(), { edits[i] = m.copy(series = it.take(60)) }, label = { Text("Série (facultatif)") }, placeholder = { Text("ex. Mécanique des fluides") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(m.room.orEmpty(), { edits[i] = m.copy(room = it.take(40)) }, label = { Text("Salle par défaut") }, singleLine = true, modifier = Modifier.weight(1f))
                     FilterChip(m.active, { edits[i] = m.copy(active = !m.active) }, label = { Text(if (m.active) "Active" else "Inactive") },
@@ -515,6 +602,10 @@ private fun ManipsEditor(s: S2Snapshot, onSave: (List<Manip>) -> Unit) {
                 }
             }
         }
+        if (edits.size < 20) OutlinedButton(onClick = {
+            val used = edits.map { it.code }.toSet(); val n = (1..20).first { "M$it" !in used }
+            edits.add(Manip("M$n", null, null, true, edits.lastOrNull()?.series))
+        }, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth()) { Text("Ajouter une manipulation") }
         Button(onClick = { onSave(edits.toList()) }, shape = RoundedCornerShape(50), colors = ButtonDefaults.buttonColors(containerColor = Uphf.Teal), modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Save, null); Spacer(Modifier.width(8.dp)); Text("Enregistrer les manipulations")
         }

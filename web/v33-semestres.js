@@ -24,6 +24,7 @@
   const canView=k=>k==='espaces'||k==='acces'?isSuper():(VIEW_PERM[k]||[]).some(can);
   const isDefaultSpace=()=>state.space===DEFAULT_SPACE;
   const classesOf=d=>d.slots.filter(x=>x.active!==false).map(x=>x.class_name).sort((a,b)=>a.localeCompare(b,'fr',{numeric:true}));
+  const manipNo=c=>Number(String(c||'').slice(1))||99;
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const norm=v=>String(v??'').trim().replace(/\s+/g,' ');
   const KEY='fst_semester';
@@ -92,8 +93,8 @@
     const allowed=state.showOthers?spaces:state.lockSpace?spaces.filter(x=>x.id===state.lockSpace):state.mySpaces;
     if(!allowed.some(x=>x.id===state.space))state.space=allowed[0]?.id||DEFAULT_SPACE;
     const SP=state.space,def=SP===DEFAULT_SPACE;
-    const [settings,manips,slots,stations,members,excluded,sessions,sslots,versions,profiles,students,audit,spaceMembers,spaceClasses]=await Promise.all([
-      q(c.from('v33_s2_settings').select('*').eq('space_id',SP)),q(c.from('v33_s2_manipulations').select('*').eq('space_id',SP).eq('active',true).order('code')),
+    const [settings,allManips0,slots,stations,members,excluded,sessions,sslots,versions,profiles,students,audit,spaceMembers,spaceClasses,rotations]=await Promise.all([
+      q(c.from('v33_s2_settings').select('*').eq('space_id',SP)),q(c.from('v33_s2_manipulations').select('*').eq('space_id',SP)),
       q(c.from('v33_s2_class_slots').select('*').eq('space_id',SP).order('weekday').order('pair_order')),q(c.from('v33_s2_stations').select('*').eq('space_id',SP)),
       q(c.from('v33_s2_group_members').select('*').eq('space_id',SP)),q(c.from('v33_s2_excluded_dates').select('*').eq('space_id',SP).order('starts_on')),
       q(c.from('v33_s2_sessions').select('*').eq('space_id',SP).order('session_date')),q(c.from('v33_s2_slots').select('*').eq('space_id',SP)),
@@ -104,7 +105,10 @@
       q(c.from('v33_s2_audit').select('*').eq('space_id',SP).order('created_at',{ascending:false}).limit(30)),
       q(c.from('space_members').select('profile_id,role').eq('space_id',SP)).catch(()=>[]),
       def?Promise.resolve([]):q(c.from('classes').select('id,name,space_id').eq('space_id',SP).is('deleted_at',null).order('name')),
+      q(c.rpc('v56_s2_rotations',{p_space:SP})).catch(()=>({})),
     ]);
+    /* Manipulations M1…M20 dans l'ordre naturel ; « manips » = celles qui sont actives. */
+    const allManips=allManips0.slice().sort((a,b)=>manipNo(a.code)-manipNo(b.code)),manips=allManips.filter(m=>m.active!==false);
     const bySession=new Map();for(const g of sslots){if(!bySession.has(g.session_id))bySession.set(g.session_id,[]);bySession.get(g.session_id).push(g);}
     for(const s of sessions){s.start_time=String(s.start_time).slice(0,5);s.end_time=String(s.end_time).slice(0,5);s.slots=(bySession.get(s.id)||[]).sort((a,b)=>a.group_no-b.group_no);}
     const st=settings[0]||{start_date:'2027-01-11',group_count:5,manip_count:5,academic_year:'2026/2027'};
@@ -119,9 +123,9 @@
     // Enseignants proposés dans l'espace : ses membres (tous les profils pour MPI1 · PC1, comme avant)
     const memberIds=new Set(spaceMembers.map(m=>m.profile_id));
     const staff=def||!memberIds.size?profiles:profiles.filter(p=>memberIds.has(p.id));
-    return {space:SP,settings:st,manips,slots,stations,members,excluded,sessions,versions,profiles:staff,allProfiles:profiles,names,students:studentRows.map(s=>groupClassIds.has(s.class_id)?{...s,class_id:groupClassIds.get(s.class_id)}:s),studentById:new Map(studentRows.map(s=>[s.id,s])),audit,spaceMembers,spaceClasses:spaceClasses.filter(k=>!groupClassIds.has(k.id))};
+    return {space:SP,settings:st,manips,allManips,rotations:rotations||{},slots,stations,members,excluded,sessions,versions,profiles:staff,allProfiles:profiles,names,students:studentRows.map(s=>groupClassIds.has(s.class_id)?{...s,class_id:groupClassIds.get(s.class_id)}:s),studentById:new Map(studentRows.map(s=>[s.id,s])),audit,spaceMembers,spaceClasses:spaceClasses.filter(k=>!groupClassIds.has(k.id))};
   }
-  const hashOf=d=>JSON.stringify([d.settings,d.manips,d.slots,d.stations,d.members,d.excluded,d.sessions,d.versions.map(v=>v.id)]);
+  const hashOf=d=>JSON.stringify([d.settings,d.allManips,d.rotations,d.slots,d.stations,d.members,d.excluded,d.sessions,d.versions.map(v=>v.id)]);
   async function load(force){
     if(state.data&&!force)return state.data;
     const d=await fetchAll();state.data=d;state.hash=hashOf(d);return d;
@@ -208,7 +212,7 @@
 
   /* ----- Planning ----- */
   function viewPlanning(v,d,admin){
-    const issues=d.sessions.length?C().checkPlan({settings:d.settings,classSlots:d.slots,excluded:d.excluded,sessions:d.sessions}):[];
+    const issues=d.sessions.length?C().checkPlan({settings:d.settings,classSlots:d.slots,excluded:d.excluded,sessions:d.sessions,rotations:d.rotations}):[];
     const errors=issues.filter(i=>i.level==='erreur'),warns=issues.filter(i=>i.level==='attention'),infos=issues.filter(i=>i.level==='info');
     const teachers=[...new Set(d.sessions.flatMap(s=>s.slots.map(g=>g.teacher_id)).filter(Boolean))].sort((a,b)=>tname(a).localeCompare(tname(b)));
     if(!teachers.includes(state.planTeacher))state.planTeacher=teachers[0]||'';
@@ -264,7 +268,10 @@
       const from=a==='gen'?d.settings.start_date:(document.getElementById('v33-from').value||d.settings.start_date);
       const kept=d.sessions.filter(s=>s.locked||s.session_date<from);
       if(!d.stations.some(s=>s.teacher_id)&&!confirm('Aucun enseignant n\'est encore affecté. Générer quand même ?'))return;
-      const {sessions,warnings}=C().generatePlan({settings:d.settings,classSlots:d.slots,stations:d.stations,manipulations:d.manips,excluded:d.excluded,kept,fromDate:from});
+      // Calcul par le serveur (même règle que l'application et le recalcul automatique) : groupes, séances,
+      // modèle de déroulement, première séance et cases modifiées de chaque classe.
+      let plan;try{plan=await q(client().rpc('v37_s2_compute_plan',{p_from:from,p_space:state.space}));}catch(err){toast('Calcul impossible : '+err.message,'err');return;}
+      const sessions=plan.sessions||[],warnings=plan.warnings||[];
       const replaced=d.sessions.filter(s=>!s.locked&&s.session_date>=from).length;
       if(!confirm(`${sessions.length} séance(s) à partir du ${C().fmt(from)}.${replaced?`\n${replaced} séance(s) non verrouillée(s) remplacée(s).`:''}${kept.length?`\n${kept.length} séance(s) conservée(s).`:''}${warnings.length?'\n\n'+warnings.join('\n'):''}\n\nUne sauvegarde est faite avant. Continuer ?`))return;
       state.busy++;
@@ -277,7 +284,7 @@
   }
   function cell(g){return g?`<span class="v33-m">${esc(g.manipulation_code)}</span><span class="v33-room">${g.room?'Salle '+esc(g.room):''}</span><span class="v33-t">${esc(short(tname(g.teacher_id)))}</span>`:'—';}
   /** Groupes (= manipulations) d'une classe : 4, 5 ou 6 selon le réglage de la classe, sinon celui de l'espace. */
-  function gcOf(d,cls){return C().classCounts?C().classCounts(cls,d.settings,d.slots).group_count:d.settings.group_count;}
+  function gcOf(d,cls){const r=d.rotations&&d.rotations[cls];if(r&&r.groups)return Number(r.groups);return C().classCounts?C().classCounts(cls,d.settings,d.slots).group_count:d.settings.group_count;}
   function planByClass(box,d,admin){
     const cls=state.planClass;const list=d.sessions.filter(s=>s.class_name===cls);
     const slot=d.slots.find(s=>s.class_name===cls);const G=gcOf(d,cls);
@@ -648,9 +655,11 @@
   /* Récapitulatif « Intervenants par jour » (comme au S1) : une ligne par enseignant, une colonne par jour, sa manipulation. */
   function recapTable(d,days,profs,admin){
     const act=d.manips.filter(m=>m.active!==false);
-    const codeOf=(t,w)=>(d.stations.find(s=>s.weekday===w&&s.teacher_id===t)||{}).manipulation_code||'';
+    const codesOf=(t,w)=>d.stations.filter(s=>s.weekday===w&&s.teacher_id===t&&act.some(m=>m.code===s.manipulation_code)).map(s=>s.manipulation_code).sort((a,b)=>manipNo(a)-manipNo(b));
+    const codeOf=(t,w)=>codesOf(t,w)[0]||'';
     const rows=profs.filter(p=>admin||days.some(w=>codeOf(p.id,w)));
-    const cell=(p,w)=>{const c=codeOf(p.id,w);return admin?`<select data-rt="${p.id}" data-rw="${w}" aria-label="${esc(p.full_name)} — ${C().DAY_LABEL[w]}"><option value="">—</option>${act.map(m=>`<option value="${m.code}" ${m.code===c?'selected':''}>${m.code}</option>`).join('')}</select>`:(c?`<span class="v33-m">${c}</span>`:'—');};
+    // Un enseignant sur plusieurs manipulations le même jour (ex. séries) : affiché tel quel, modifiable dans les fiches du jour.
+    const cell=(p,w)=>{const cs=codesOf(p.id,w);if(cs.length>1)return `<span class="v33-m" data-rmulti data-rt="${p.id}" data-rw="${w}" data-codes="${cs.join(',')}" title="Modifiable dans les fiches du jour, au-dessus">${cs.join(' + ')}</span>`;const c=cs[0]||'';return admin?`<select data-rt="${p.id}" data-rw="${w}" aria-label="${esc(p.full_name)} — ${C().DAY_LABEL[w]}"><option value="">—</option>${act.map(m=>`<option value="${m.code}" ${m.code===c?'selected':''}>${m.code}</option>`).join('')}</select>`:(c?`<span class="v33-m">${c}</span>`:'—');};
     const missing=days.flatMap(w=>act.filter(m=>!d.stations.some(s=>s.weekday===w&&s.manipulation_code===m.code&&s.teacher_id)).map(m=>`${C().DAY_LABEL[w]} ${m.code}`));
     return `<section class="v33-card v33-recap"><h4 class="v33-h">Intervenants par jour</h4><p class="v33-muted">Comme au S1 : la manipulation de chaque enseignant, jour par jour.${missing.length?` <b>Sans enseignant :</b> ${missing.join(', ')}.`:' Toutes les manipulations ont un enseignant.'}</p>
       <div class="table-responsive"><table class="table v33-recap-t"><thead><tr><th>Intervenant</th>${days.map(w=>`<th>${C().DAY_LABEL[w]}</th>`).join('')}</tr></thead><tbody>${rows.map(p=>`<tr><td>${esc(p.full_name)}</td>${days.map(w=>`<td>${cell(p,w)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${days.length+1}">Aucun intervenant.</td></tr>`}</tbody></table></div>
@@ -659,7 +668,8 @@
   async function saveRecap(v,d,days){
     const act=d.manips.filter(m=>m.active!==false),rows=[],errs=[];
     for(const w of days){
-      const pick=[...v.querySelectorAll(`select[data-rw="${w}"]`)].filter(x=>x.value).map(x=>({t:x.dataset.rt,c:x.value}));
+      const pick=[...v.querySelectorAll(`select[data-rw="${w}"]`)].filter(x=>x.value).map(x=>({t:x.dataset.rt,c:x.value}))
+        .concat([...v.querySelectorAll(`[data-rmulti][data-rw="${w}"]`)].flatMap(x=>x.dataset.codes.split(',').map(c=>({t:x.dataset.rt,c}))));
       for(const m of act){const who=pick.filter(x=>x.c===m.code);if(who.length>1)errs.push(`${C().DAY_LABEL[w]} ${m.code} : ${who.length} enseignants`);
         const old=d.stations.find(s=>s.weekday===w&&s.manipulation_code===m.code)||{};
         rows.push({weekday:w,manipulation_code:m.code,teacher_id:who[0]?.t||null,room:old.room||null,updated_at:new Date().toISOString()});}
@@ -698,12 +708,26 @@
 
   /* ----- Manipulations ----- */
   function viewManips(v,d,admin){
-    v.innerHTML=`<p class="v33-lead"><i class="fas fa-circle-info"></i> Donnez un nom à chaque manipulation : il apparaît dans le planning et le PDF.</p><div class="v33-stations">${d.manips.map(m=>`<section class="v33-card v33-station"><header><span class="v33-m big">${m.code}</span><div><b>${esc(m.title||'Sans nom')}</b><small>Salle ${esc(m.room||'—')}</small></div></header>
-      ${admin?`<input data-t="${m.code}" value="${esc(m.title||'')}" maxlength="120" placeholder="Nom (ex. Prisme)" aria-label="Nom ${m.code}"><input data-r="${m.code}" value="${esc(m.room||'')}" maxlength="40" placeholder="Salle par défaut" aria-label="Salle ${m.code}"><label class="v33-check"><input type="checkbox" data-a="${m.code}" ${m.active?'checked':''}> Active</label>`:''}</section>`).join('')}</div>
-      ${admin?'<div class="v33-row v33-sticky"><button type="button" class="btn btn-primary v33-btn" data-save><i class="fas fa-floppy-disk"></i> Enregistrer</button></div>':''}`;
-    v.onclick=e=>{if(!e.target.closest('[data-save]'))return;
-      const rows=d.manips.map(m=>({code:m.code,title:v.querySelector(`[data-t="${m.code}"]`).value.trim()||null,room:v.querySelector(`[data-r="${m.code}"]`).value.trim()||null,active:v.querySelector(`[data-a="${m.code}"]`).checked,updated_at:new Date().toISOString()}));
-      mutate('Manipulations enregistrées',()=>{d.manips=rows;},async()=>{await q(client().from('v33_s2_manipulations').upsert(rows.map(r=>Object.assign({space_id:state.space},r)),{onConflict:'space_id,code'}).select('code'));audit('manips',{});});};
+    // Toutes les manipulations de l'espace (actives ou non), M1…M20 ; une série regroupe des manipulations
+    // (ex. « Mécanique des fluides ») pour les déroulements « alternance » et « blocs ».
+    const list=(d.allManips||d.manips).slice();
+    const series=[...new Set(list.map(m=>(m.series||'').trim()).filter(Boolean))];
+    const card=m=>`<section class="v33-card v33-station" data-code="${m.code}"><header><span class="v33-m big">${m.code}</span><div><b>${esc(m.title||'Sans nom')}</b><small>${m.series?esc(m.series)+' · ':''}Salle ${esc(m.room||'—')}${m.active===false?' · inactive':''}</small></div></header>
+      ${admin?`<input data-t="${m.code}" value="${esc(m.title||'')}" maxlength="120" placeholder="Nom (ex. Prisme)" aria-label="Nom ${m.code}"><input data-s="${m.code}" value="${esc(m.series||'')}" maxlength="60" list="v56-series" placeholder="Série (ex. Mécanique des fluides)" aria-label="Série ${m.code}"><input data-r="${m.code}" value="${esc(m.room||'')}" maxlength="40" placeholder="Salle par défaut" aria-label="Salle ${m.code}"><label class="v33-check"><input type="checkbox" data-a="${m.code}" ${m.active!==false?'checked':''}> Active</label>`:''}</section>`;
+    v.innerHTML=`<p class="v33-lead"><i class="fas fa-circle-info"></i> Donnez un nom à chaque manipulation : il apparaît dans le planning et le PDF. La <b>série</b> (facultative) sert aux déroulements par séries, réglés pour chaque classe dans Paramètres → Déroulement.</p>
+      <datalist id="v56-series">${series.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+      <div class="v33-stations">${list.map(card).join('')}</div>
+      ${admin?`<div class="v33-row v33-sticky"><button type="button" class="btn btn-primary v33-btn" data-save><i class="fas fa-floppy-disk"></i> Enregistrer</button>${list.length<20?'<button type="button" class="btn v33-btn ghost" data-add><i class="fas fa-plus"></i> Ajouter une manipulation</button>':''}</div>`:''}`;
+    const read=()=>[...v.querySelectorAll('[data-code]')].map(el=>{const c=el.dataset.code;return {code:c,title:v.querySelector(`[data-t="${c}"]`).value.trim()||null,series:v.querySelector(`[data-s="${c}"]`).value.trim()||null,room:v.querySelector(`[data-r="${c}"]`).value.trim()||null,active:v.querySelector(`[data-a="${c}"]`).checked,updated_at:new Date().toISOString()};});
+    v.onclick=e=>{
+      if(e.target.closest('[data-add]')){
+        const used=new Set(list.map(m=>m.code));let n=1;while(used.has('M'+n))n++;if(n>20){toast('20 manipulations au maximum','err');return;}
+        const m={code:'M'+n,title:null,series:list.length?list[list.length-1].series||null:null,room:null,active:true};
+        list.push(m);v.querySelector('.v33-stations').insertAdjacentHTML('beforeend',card(m));v.querySelector(`[data-t="M${n}"]`).focus();return;
+      }
+      if(!e.target.closest('[data-save]'))return;
+      const rows=read();
+      mutate('Manipulations enregistrées',()=>{d.allManips=rows;d.manips=rows.filter(m=>m.active);},async()=>{await q(client().from('v33_s2_manipulations').upsert(rows.map(r=>Object.assign({space_id:state.space},r)),{onConflict:'space_id,code'}).select('code'));audit('manips',{});await load(true);renderView();});};
   }
 
   /* ----- Dates exclues ----- */
@@ -785,26 +809,76 @@
     renderView();
   }
 
+  /* ----- Déroulement des manipulations (V56) : séance × groupe → manipulation, modifiable case par case ----- */
+  const ROT_MODELS=[['rotation','Rotation simple'],['alternance','Séries en alternance'],['blocs','Séries par blocs']];
+  function gridCard(d){
+    const classes=d.slots.map(c=>c.class_name);if(!classes.length)return '';
+    if(!classes.includes(state.gridClass))state.gridClass=classes[0];
+    const cls=state.gridClass,r=d.rotations[cls],cs=d.slots.find(c=>c.class_name===cls)||{};
+    const head=`<section class="v33-card" id="v56-grid"><h4 class="v33-h">Déroulement des manipulations</h4>
+      <p class="v33-muted">Pour chaque séance, la manipulation de chaque groupe. <b>Rotation simple</b> : chaque groupe avance d'une manipulation à chaque séance. <b>Séries en alternance</b> : à chaque séance, une partie des groupes est sur une série (ex. Mécanique des fluides) et les autres sur l'autre, puis on inverse. <b>Séries par blocs</b> : toute une série, puis la suivante. Choisissez le modèle dans « Créneaux des classes », puis modifiez une case si besoin. Les changements s'appliquent à la prochaine génération ou au prochain recalcul du planning.</p>
+      ${chips(classes.map(c=>[c,c,(d.rotations[c]||{}).sessions?(d.rotations[c].sessions+' séances'):null]),cls,'gcls','Classe')}`;
+    if(!r||!r.grid)return head+'<p class="v33-muted">Enregistrez d\'abord les créneaux de cette classe.</p></section>';
+    const opts=(d.manips||[]).map(m=>[m.code,m.code+(m.title?' — '+m.title:'')+(m.series?' ('+m.series+')':'')]);
+    const label=c=>{const m=(d.manips||[]).find(x=>x.code===c);return m&&m.series?m.series:'';};
+    const sers=[...new Set((d.manips||[]).map(m=>m.series||''))],serIdx=c=>Math.max(0,sers.indexOf(label(c)))%4;
+    const rows=r.grid.map((row,t)=>`<tr><th>Séance ${t+1}</th>${row.map((code,g)=>{const auto=r.auto[t][g],changed=code!==auto;
+      return `<td class="${changed?'v56-changed ':''}s${serIdx(code)}" title="${esc(label(code))}"><select data-gcell data-t="${t+1}" data-g="${g+1}" data-auto="${esc(auto)}" aria-label="Séance ${t+1}, groupe ${g+1}">${opts.map(([k,l])=>`<option value="${k}" ${k===code?'selected':''}>${esc(l)}</option>`).join('')}${opts.some(([k])=>k===code)?'':`<option value="${esc(code)}" selected>${esc(code)} (inactive)</option>`}</select></td>`;}).join('')}</tr>`).join('');
+    const model=(ROT_MODELS.find(([k])=>k===r.model)||ROT_MODELS[0])[1];
+    return head+`<p class="v33-muted">${esc(cls)} : ${r.groups} groupes · ${r.sessions} séances par étudiant · ${esc(model)}${cs.first_date?' · 1re séance le '+C().fmt(cs.first_date):''}</p>
+      ${(r.warnings||[]).map(w=>`<p class="v33-issue attention">${esc(w)}</p>`).join('')}
+      <div class="v56-wrap"><table class="v33-table v56-grid"><thead><tr><th></th>${Array.from({length:r.groups},(_,g)=>`<th>G${g+1}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="v33-muted" id="v56-grid-check"></p>
+      ${can('planning.settings')?`<div class="v33-row"><button type="button" class="btn btn-primary v33-btn" data-gsave>Enregistrer la grille</button><button type="button" class="btn v33-btn ghost" data-greset>Rétablir le déroulement automatique</button></div>`:''}</section>`;
+  }
+  /* Contrôle immédiat : chaque groupe fait chaque manipulation une fois, et deux groupes ne sont pas sur la même manipulation à la même séance. */
+  function markGrid(v){
+    const cells=[...v.querySelectorAll('[data-gcell]')],out=[];
+    const by=(k)=>{const m=new Map();for(const c of cells){const key=c.dataset[k];if(!m.has(key))m.set(key,[]);m.get(key).push(c.value);}return m;};
+    for(const c of cells)c.closest('td').classList.toggle('v56-changed',c.value!==c.dataset.auto);
+    for(const [t,list] of by('t')){const dup=[...new Set(list.filter((x,i)=>list.indexOf(x)!==i))];if(dup.length)out.push(`Séance ${t} : ${dup.join(', ')} pour deux groupes.`);}
+    for(const [g,list] of by('g')){const dup=[...new Set(list.filter((x,i)=>list.indexOf(x)!==i))];if(dup.length)out.push(`G${g} : ${dup.join(', ')} deux fois.`);}
+    const el=v.querySelector('#v56-grid-check');if(el){el.textContent=out.length?out.join(' '):'Chaque groupe fait des manipulations différentes, sans doublon à une même séance.';el.className='v33-issue '+(out.length?'attention':'info');}
+    return out;
+  }
+  function gridClick(e,v,d){
+    const gc=e.target.closest('[data-gcls]');if(gc){state.gridClass=gc.dataset.gcls;renderView();return true;}
+    const save=e.target.closest('[data-gsave]'),reset=e.target.closest('[data-greset]');if(!save&&!reset)return false;
+    const cls=state.gridClass,grid={};
+    if(save){
+      const issues=markGrid(v);if(issues.length&&!confirm(issues.join('\n')+'\n\nEnregistrer quand même ?'))return true;
+      for(const c of v.querySelectorAll('[data-gcell]'))if(c.value!==c.dataset.auto){(grid[c.dataset.t]=grid[c.dataset.t]||{})[c.dataset.g]=c.value;}
+    }else if(!confirm(`Rétablir le déroulement automatique de ${cls} ? Les cases modifiées à la main seront oubliées.`))return true;
+    mutate(save?`Grille de ${cls} enregistrée — elle s'appliquera à la prochaine génération ou au prochain recalcul`:`Déroulement automatique rétabli pour ${cls}`,null,async()=>{
+      await q(client().from('v33_s2_class_slots').update({grid,updated_at:new Date().toISOString()}).eq('space_id',state.space).eq('class_name',cls).select('class_name'));
+      audit('class_grid',{class:cls,cells:Object.values(grid).reduce((n,x)=>n+Object.keys(x).length,0)});await load(true);renderView();});
+    return true;
+  }
+
   /* ----- Paramètres ----- */
   function viewSettings(v,d){
     const s=d.settings;
-    v.innerHTML=`<section class="v33-card"><h4 class="v33-h">Semestre</h4><form id="v33-sform" class="v33-form"><label>Début du S2<input type="date" name="start" min="2027-01-11" value="${s.start_date}" required></label><label>Fin (facultatif)<input type="date" name="end" value="${s.end_date||''}"></label><label>Groupes (par défaut)<input type="number" name="g" min="1" max="12" value="${s.group_count}"></label><label>Manipulations (par défaut)<input type="number" name="m" min="1" max="9" value="${s.manip_count}"></label><button class="btn btn-primary v33-btn">Enregistrer</button></form></section>
+    v.innerHTML=`<section class="v33-card"><h4 class="v33-h">Semestre</h4><form id="v33-sform" class="v33-form"><label>Début du S2<input type="date" name="start" min="2027-01-11" value="${s.start_date}" required></label><label>Fin (facultatif)<input type="date" name="end" value="${s.end_date||''}"></label><label>Groupes (par défaut)<input type="number" name="g" min="1" max="12" value="${s.group_count}"></label><label>Manipulations (par défaut)<input type="number" name="m" min="1" max="20" value="${s.manip_count}"></label><button class="btn btn-primary v33-btn">Enregistrer</button></form></section>
       <section class="v33-card"><h4 class="v33-h">Créneaux des classes</h4><p class="v33-muted">Deux classes d'une même paire partagent le jour et les enseignants : « alternance » = une semaine chacune ; « bloc » = toutes les séances de la première puis de la seconde (comme le vendredi au S1).</p>
-      <div class="v33-slots">${d.slots.map(c=>`<div class="v33-slot" data-c="${c.class_name}"><b>${c.class_name}</b><label>Jour<select name="w">${[1,2,3,4,5,6].map(w=>`<option value="${w}" ${w===c.weekday?'selected':''}>${C().DAY_LABEL[w]}</option>`).join('')}</select></label><label>Début<input type="time" name="st" value="${c.start_time.slice(0,5)}"></label><label>Fin<input type="time" name="et" value="${c.end_time.slice(0,5)}"></label><label>Paire<input name="p" value="${esc(c.pair_key)}"></label><label>Ordre<input type="number" name="o" min="1" max="9" value="${c.pair_order}"></label><label>Mode<select name="mo"><option value="alternance" ${c.mode==='alternance'?'selected':''}>alternance</option><option value="bloc" ${c.mode==='bloc'?'selected':''}>bloc</option></select></label><label title="Nombre de groupes de la classe = nombre de manipulations (une rotation complète)">Groupes / manips<select name="gc">${[4,5,6].map(n=>`<option value="${n}" ${n===gcOf(d,c.class_name)?'selected':''}>${n}</option>`).join('')}</select></label><label class="v33-check"><input type="checkbox" name="a" ${c.active?'checked':''}> active</label></div>`).join('')}</div>
-      <div class="v33-row"><button type="button" class="btn btn-primary v33-btn" data-slots>Enregistrer les créneaux</button></div></section>`;
+      <div class="v33-slots">${d.slots.map(c=>`<div class="v33-slot" data-c="${c.class_name}"><b>${c.class_name}</b><label>Jour<select name="w">${[1,2,3,4,5,6].map(w=>`<option value="${w}" ${w===c.weekday?'selected':''}>${C().DAY_LABEL[w]}</option>`).join('')}</select></label><label>Début<input type="time" name="st" value="${c.start_time.slice(0,5)}"></label><label>Fin<input type="time" name="et" value="${c.end_time.slice(0,5)}"></label><label>Paire<input name="p" value="${esc(c.pair_key)}"></label><label>Ordre<input type="number" name="o" min="1" max="9" value="${c.pair_order}"></label><label>Mode<select name="mo"><option value="alternance" ${c.mode==='alternance'?'selected':''}>alternance</option><option value="bloc" ${c.mode==='bloc'?'selected':''}>bloc</option></select></label><label title="Nombre de groupes de la classe">Groupes<input type="number" name="gc" min="1" max="12" value="${gcOf(d,c.class_name)}"></label><label title="Séances par étudiant (vide = autant que de manipulations)">Séances<input type="number" name="sc" min="1" max="30" value="${c.session_count||''}" placeholder="${(d.rotations[c.class_name]||{}).sessions||'auto'}"></label><label title="Ordre dans lequel les groupes passent sur les manipulations">Déroulement<select name="rot">${ROT_MODELS.map(([k,l])=>`<option value="${k}" ${k===(c.rotation||'rotation')?'selected':''}>${l}</option>`).join('')}</select></label><label title="Première séance de la classe (vide = début du S2)">1re séance<input type="date" name="fd" min="2027-01-11" value="${c.first_date||''}"></label><label class="v33-check"><input type="checkbox" name="a" ${c.active?'checked':''}> active</label></div>`).join('')}</div>
+      <div class="v33-row"><button type="button" class="btn btn-primary v33-btn" data-slots>Enregistrer les créneaux</button></div></section>
+      ${gridCard(d)}`;
     v.onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const start=f.get('start');if(start<'2027-01-11'){toast('Le S2 ne peut pas commencer avant le 11/01/2027','err');return;}
       const patch={start_date:start,end_date:f.get('end')||null,group_count:Number(f.get('g')),manip_count:Number(f.get('m')),updated_at:new Date().toISOString()};
       mutate('Paramètres enregistrés',()=>Object.assign(d.settings,patch),async()=>{await q(client().from('v33_s2_settings').update(patch).eq('space_id',state.space).select('id'));audit('settings',patch);});};
-    v.onclick=e=>{if(!e.target.closest('[data-slots]'))return;
-      const rows=[...v.querySelectorAll('.v33-slot')].map(tr=>({class_name:tr.dataset.c,weekday:Number(tr.querySelector('[name=w]').value),start_time:tr.querySelector('[name=st]').value,end_time:tr.querySelector('[name=et]').value,pair_key:tr.querySelector('[name=p]').value.trim()||tr.dataset.c,pair_order:Number(tr.querySelector('[name=o]').value)||1,mode:tr.querySelector('[name=mo]').value,group_count:Number(tr.querySelector('[name=gc]').value),active:tr.querySelector('[name=a]').checked,updated_at:new Date().toISOString()}));
+    v.onchange=e=>{if(e.target.closest('[data-gcell]'))markGrid(v,d);};
+    v.onclick=e=>{if(gridClick(e,v,d))return;if(!e.target.closest('[data-slots]'))return;
+      const rows=[...v.querySelectorAll('.v33-slot')].map(tr=>({class_name:tr.dataset.c,weekday:Number(tr.querySelector('[name=w]').value),start_time:tr.querySelector('[name=st]').value,end_time:tr.querySelector('[name=et]').value,pair_key:tr.querySelector('[name=p]').value.trim()||tr.dataset.c,pair_order:Number(tr.querySelector('[name=o]').value)||1,mode:tr.querySelector('[name=mo]').value,group_count:Math.min(12,Math.max(1,Number(tr.querySelector('[name=gc]').value)||gcOf(d,tr.dataset.c))),session_count:Number(tr.querySelector('[name=sc]').value)||null,rotation:tr.querySelector('[name=rot]').value,first_date:tr.querySelector('[name=fd]').value||null,active:tr.querySelector('[name=a]').checked,updated_at:new Date().toISOString()}));
       if(rows.some(r=>!/^\d\d:\d\d$/.test(r.start_time)||!/^\d\d:\d\d$/.test(r.end_time))){toast('Indiquez l’heure de début et de fin de chaque classe','err');return;}
       if(rows.some(r=>r.end_time<=r.start_time)){toast('Une heure de fin précède le début','err');return;}
       const changedTimes=rows.filter(r=>{const o=d.slots.find(x=>x.class_name===r.class_name);return o&&(String(o.start_time).slice(0,5)!==r.start_time||String(o.end_time).slice(0,5)!==r.end_time);}).map(r=>r.class_name);
       // Une classe à 6 groupes a besoin de M1…M6 ; une classe réduite doit répartir les étudiants des groupes retirés.
-      const have=new Set((d.manips||[]).filter(m=>m.active!==false).map(m=>m.code)),maxN=Math.max(...rows.map(r=>r.group_count));
+      // En rotation simple sans nombre de séances, la classe utilise M1…Mn (n = groupes) : ces manipulations doivent exister.
+      const have=new Set((d.manips||[]).filter(m=>m.active!==false).map(m=>m.code)),maxN=Math.max(0,...rows.filter(r=>r.rotation==='rotation'&&!r.session_count).map(r=>r.group_count));
       const lack=[];for(let k=1;k<=maxN;k++)if(!have.has('M'+k))lack.push('M'+k);
+      const noSeries=rows.filter(r=>r.rotation!=='rotation').length&&new Set((d.manips||[]).map(m=>(m.series||'').trim())).size<2;
       const shrink=rows.filter(r=>(d.members||[]).some(m=>m.class_name===r.class_name&&m.status==='actif'&&m.group_no>r.group_count)).map(r=>r.class_name);
-      const notes=[];if(lack.length)notes.push(`Ajoutez la manipulation ${lack.join(', ')} (onglet Manipulations).`);if(shrink.length)notes.push(`Puis « Équilibrer » les groupes de ${shrink.join(', ')}.`);
+      const notes=[];if(lack.length)notes.push(`Ajoutez la manipulation ${lack.join(', ')} (onglet Manipulations).`);if(shrink.length)notes.push(`Puis « Équilibrer » les groupes de ${shrink.join(', ')}.`);if(noSeries)notes.push('Pour « alternance » ou « blocs », indiquez la série de chaque manipulation (onglet Manipulations).');
       if(notes.length)setTimeout(()=>toast(notes.join(' '),'err'),1200);
       mutate(changedTimes.length?`Créneaux enregistrés — nouvel horaire appliqué aux séances à venir de ${changedTimes.join(', ')}`:'Créneaux enregistrés',()=>{
         // Même règle que le serveur (V53) : les séances à venir qui avaient l'ancien horaire prennent le nouveau.
@@ -812,7 +886,7 @@
         for(const r of rows){const o=d.slots.find(x=>x.class_name===r.class_name);if(!o)continue;
           const os=String(o.start_time).slice(0,5),oe=String(o.end_time).slice(0,5);if(os===r.start_time&&oe===r.end_time)continue;
           (d.sessions||[]).forEach(x=>{if(x.class_name===r.class_name&&x.session_date>=today&&String(x.start_time).slice(0,5)===os&&String(x.end_time).slice(0,5)===oe){x.start_time=r.start_time+':00';x.end_time=r.end_time+':00';}});}
-        d.slots=rows.map(r=>Object.assign({},r,{start_time:r.start_time+':00',end_time:r.end_time+':00'}));},async()=>{await q(client().from('v33_s2_class_slots').upsert(rows.map(r=>Object.assign({space_id:state.space},r)),{onConflict:'class_name'}).select('class_name'));audit('class_slots',{});});};
+        d.slots=rows.map(r=>Object.assign({},r,{start_time:r.start_time+':00',end_time:r.end_time+':00'}));},async()=>{await q(client().from('v33_s2_class_slots').upsert(rows.map(r=>Object.assign({space_id:state.space},r)),{onConflict:'class_name'}).select('class_name'));audit('class_slots',{});await load(true);renderView();});};
   }
 
   /* ----- Espaces (super administrateur) ----- */
