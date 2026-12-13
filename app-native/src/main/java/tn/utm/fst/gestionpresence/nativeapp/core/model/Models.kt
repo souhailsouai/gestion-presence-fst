@@ -1,6 +1,7 @@
 package tn.utm.fst.gestionpresence.nativeapp.core.model
 
 import java.time.Instant
+import kotlinx.serialization.Serializable
 
 data class AuthSession(
     val accessToken: String,
@@ -14,6 +15,7 @@ data class AuthSession(
     val isExpired: Boolean get() = Instant.now().epochSecond >= expiresAtEpochSeconds - 30
 }
 
+@Serializable
 data class UserProfile(
     val id: String,
     val email: String?,
@@ -26,6 +28,7 @@ data class UserProfile(
     val isAdmin: Boolean get() = role == "admin"
 }
 
+@Serializable
 data class AcademicClass(
     val id: String,
     val teacherId: String,
@@ -43,6 +46,7 @@ data class AcademicClass(
     val spaceId: String? = null
 )
 
+@Serializable
 data class Student(
     val id: String,
     val teacherId: String,
@@ -55,6 +59,7 @@ data class Student(
     val displayName: String get() = "$lastName $firstName".trim()
 }
 
+@Serializable
 data class TeachingSession(
     val id: String,
     val teacherId: String,
@@ -66,6 +71,7 @@ data class TeachingSession(
     val revision: Long
 )
 
+@Serializable
 data class AttendanceRecord(
     val id: String,
     val sessionId: String,
@@ -93,6 +99,7 @@ data class AttendanceSheet(
     val records: List<AttendanceRecord>
 )
 
+@Serializable
 data class TeacherDirectoryEntry(
     val teacherId: String,
     val teacherName: String,
@@ -106,6 +113,7 @@ data class TeacherDirectoryEntry(
     val room: String?
 )
 
+@Serializable
 data class AppContract(
     val schemaVersion: Int,
     val academicYear: String,
@@ -135,6 +143,7 @@ data class MfaEnrollment(
     val uri: String
 )
 
+@Serializable
 data class DashboardStats(
     val classCount: Int,
     val studentCount: Int,
@@ -156,6 +165,7 @@ data class ReportSummary(
     val averageGrade: Double?
 )
 
+@Serializable
 data class PlanSlot(
     val id: String = "",
     val locked: Boolean = false,
@@ -165,6 +175,7 @@ data class PlanSlot(
     val room: String?
 )
 
+@Serializable
 data class PlanSession(
     val id: String,
     val className: String,

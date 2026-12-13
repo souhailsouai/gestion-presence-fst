@@ -1,5 +1,6 @@
 package tn.utm.fst.gestionpresence.nativeapp.core.model
 
+@kotlinx.serialization.Serializable
 enum class AttendanceStatus(val wireValue: String, val label: String) {
     PRESENT("present", "Présent"),
     ABSENT("absent", "Absent"),
