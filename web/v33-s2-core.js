@@ -130,11 +130,17 @@
       for(const [room,codes] of byRoom)if(codes.size>1)shared.add(`Salle ${room} : ${[...codes].sort().join(' et ')}`);
     }
     for(const [cls,list] of byClass){
-      const cc=classCounts(cls,settings,input.classSlots);
+      // Déroulement de la classe (V56) : chaque groupe doit faire les manipulations prévues par sa grille ;
+      // sans grille, comme avant : M1…Mn.
+      const rot=input.rotations&&input.rotations[cls];
+      const cc=rot&&rot.grid?{group_count:Number(rot.groups)}:classCounts(cls,settings,input.classSlots);
       for(let g=1;g<=cc.group_count;g++){
         const seen=list.map(s=>(s.slots||[]).find(x=>x.group_no===g)).filter(Boolean).map(x=>x.manipulation_code);
-        const missing=[];for(let m=1;m<=cc.manip_count;m++)if(!seen.includes('M'+m))missing.push('M'+m);
-        const dups=[...new Set(seen.filter((m,i)=>seen.indexOf(m)!==i))];
+        const expected=rot&&rot.grid?[...new Set(rot.grid.map(r=>r[g-1]).filter(Boolean))]:Array.from({length:cc.manip_count},(_,i)=>'M'+(i+1));
+        const partial=rot&&rot.grid&&list.length<rot.grid.length; // planning partiel : déjà signalé à la génération
+        const missing=partial?[]:expected.filter(m=>!seen.includes(m));
+        const planned=code=>rot&&rot.grid?rot.grid.filter(r=>r[g-1]===code).length:1;
+        const dups=[...new Set(seen.filter(m=>seen.filter(x=>x===m).length>planned(m)))];
         if(missing.length)issues.push({level:'attention',text:`${cls} G${g} : manque ${missing.join(', ')}.`});
         if(dups.length)issues.push({level:'erreur',text:`${cls} G${g} : ${dups.join(', ')} en double.`});
       }

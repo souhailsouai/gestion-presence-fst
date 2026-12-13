@@ -21,11 +21,21 @@ import java.time.LocalDate
 /** Gestion du semestre 2 depuis l'application (mêmes tables et mêmes règles que le site). */
 data class S2Settings(val startDate: String, val endDate: String?, val groupCount: Int, val manipCount: Int)
 data class ClassSlot(val className: String, val weekday: Int, val start: String, val end: String, val pairKey: String, val pairOrder: Int, val mode: String, val active: Boolean,
-    /** Groupes de la classe (= manipulations) : 4, 5 ou 6 ; null = réglage de l'espace. */
-    val groupCount: Int? = null)
+    /** Groupes de la classe (1 à 12) ; null = réglage de l'espace. */
+    val groupCount: Int? = null,
+    /** Séances par étudiant ; null = autant que de manipulations (V56). */
+    val sessionCount: Int? = null,
+    /** Déroulement : rotation, alternance (séries alternées) ou blocs (série par série). */
+    val rotation: String = "rotation",
+    /** Première séance de la classe ; null = début du S2. */
+    val firstDate: String? = null)
+/** Grille de déroulement calculée par le serveur (V56) : grid[séance][groupe] = manipulation. */
+data class Rotation(val className: String, val groups: Int, val sessions: Int, val model: String, val auto: List<List<String>>, val grid: List<List<String>>, val warnings: List<String>)
+val ROT_MODELS = linkedMapOf("rotation" to "Rotation simple", "alternance" to "Séries en alternance", "blocs" to "Séries par blocs")
 data class Excluded(val id: String, val startsOn: String, val endsOn: String, val label: String, val kind: String, val source: String, val validated: Boolean)
 data class Station(val weekday: Int, val code: String, val teacherId: String?, val room: String?)
-data class Manip(val code: String, val title: String?, val room: String?, val active: Boolean)
+data class Manip(val code: String, val title: String?, val room: String?, val active: Boolean, val series: String? = null)
+fun manipNo(code: String): Int = code.drop(1).toIntOrNull() ?: 99
 data class Version(val id: String, val label: String, val createdAt: String)
 data class Teacher(val id: String, val name: String)
 data class Member(val studentId: String, val name: String, val className: String, val groupNo: Int, val s1ClassId: String?, val status: String, val reason: String?, val locked: Boolean)
@@ -80,16 +90,24 @@ data class S2Snapshot(
     val spaceStudents: List<SpaceStudent> = emptyList(),
     val isSuper: Boolean = false,
     /** Permissions (V47) de l'utilisateur dans l'espace affiché. */
-    val myPerms: Set<String> = emptySet()
+    val myPerms: Set<String> = emptySet(),
+    /** Déroulement de chaque classe (V56). */
+    val rotations: Map<String, Rotation> = emptyMap()
 )
 
 /** Groupes (= manipulations) d'une classe : son réglage (4, 5 ou 6), sinon celui de l'espace. */
-fun S2Snapshot.groupsOf(cls: String): Int = slots.firstOrNull { it.className == cls }?.groupCount ?: settings.groupCount
+fun S2Snapshot.groupsOf(cls: String): Int = rotations[cls]?.groups ?: slots.firstOrNull { it.className == cls }?.groupCount ?: settings.groupCount
 
 val DAY_LABEL = mapOf(1 to "Lundi", 2 to "Mardi", 3 to "Mercredi", 4 to "Jeudi", 5 to "Vendredi", 6 to "Samedi")
 val KIND_LABEL = linkedMapOf("vacances" to "Vacances", "ferie" to "Jour férié", "ds" to "DS", "examen" to "Examen", "autre" to "Autre")
 const val S2_MIN = "2027-01-11"
 
+private fun JsonObject?.orEmptyRotations(): Map<String, Rotation> = this?.mapNotNull { (cls, v) ->
+    val o = v as? JsonObject ?: return@mapNotNull null
+    fun grid(k: String) = (o[k] as? JsonArray).orEmpty().map { r -> (r as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.contentOrNull.orEmpty() } }
+    cls to Rotation(cls, (o["groups"] as? JsonPrimitive)?.intOrNull ?: 0, (o["sessions"] as? JsonPrimitive)?.intOrNull ?: 0, (o["model"] as? JsonPrimitive)?.contentOrNull ?: "rotation",
+        grid("auto"), grid("grid"), (o["warnings"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull })
+}?.toMap().orEmpty()
 private fun JsonObject.s(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
 private fun JsonObject.i(k: String): Int? = (this[k] as? JsonPrimitive)?.intOrNull
 private fun JsonObject.b(k: String): Boolean? = (this[k] as? JsonPrimitive)?.booleanOrNull
@@ -121,6 +139,7 @@ class S2Admin(private val repository: PresenceRepository) {
             val excluded = async { api.rows(session, "v33_s2_excluded_dates", filters = sp, order = "starts_on") }
             val stations = async { api.rows(session, "v33_s2_stations", filters = sp, order = "weekday") }
             val manips = async { api.rows(session, "v33_s2_manipulations", filters = sp, order = "code") }
+            val rotations = async { runCatching { api.callRpc(session, "v56_s2_rotations", buildJsonObject { put("p_space", space) }) as? JsonObject }.getOrNull().orEmptyRotations() }
             val versions = async { api.rows(session, "v33_s2_versions", "id,label,created_at", sp, order = "created_at.desc") }
             val teachers = async { api.rows(session, "profiles", "id,full_name,role,deleted_at", mapOf("deleted_at" to "is.null"), "full_name") }
             val spaceMembers = async { runCatching { api.rows(session, "space_members", "profile_id", sp, "profile_id") }.getOrDefault(emptyList()).mapNotNull { it.s("profile_id") }.toSet() }
@@ -139,11 +158,12 @@ class S2Admin(private val repository: PresenceRepository) {
             val groupOf = allClasses.mapNotNull { c -> Regex("^(.*)-G\\d+$").find(c.name)?.groupValues?.get(1)?.let { baseIds[it] }?.let { c.id to it } }.toMap()
             S2Snapshot(
                 settings = S2Settings(st?.s("start_date") ?: S2_MIN, st?.s("end_date"), st?.i("group_count") ?: 5, st?.i("manip_count") ?: 5),
-                slots = slots.await().map { ClassSlot(it.s("class_name")!!, it.i("weekday") ?: 1, it.s("start_time")!!.take(5), it.s("end_time")!!.take(5), it.s("pair_key") ?: "", it.i("pair_order") ?: 1, it.s("mode") ?: "alternance", it.b("active") ?: true, it.i("group_count")) }
+                slots = slots.await().map { ClassSlot(it.s("class_name")!!, it.i("weekday") ?: 1, it.s("start_time")!!.take(5), it.s("end_time")!!.take(5), it.s("pair_key") ?: "", it.i("pair_order") ?: 1, it.s("mode") ?: "alternance", it.b("active") ?: true, it.i("group_count"), it.i("session_count"), it.s("rotation") ?: "rotation", it.s("first_date")) }
                     .sortedWith(compareBy({ it.weekday }, { it.pairOrder }, { it.className })),
                 excluded = excluded.await().map { Excluded(it.s("id")!!, it.s("starts_on")!!, it.s("ends_on")!!, it.s("label") ?: "", it.s("kind") ?: "autre", it.s("source") ?: "manuel", it.b("validated") ?: false) },
                 stations = stations.await().map { Station(it.i("weekday") ?: 1, it.s("manipulation_code")!!, it.s("teacher_id"), it.s("room")) },
-                manips = manips.await().map { Manip(it.s("code")!!, it.s("title"), it.s("room"), it.b("active") ?: true) },
+                manips = manips.await().map { Manip(it.s("code")!!, it.s("title"), it.s("room"), it.b("active") ?: true, it.s("series")) }.sortedBy { manipNo(it.code) },
+                rotations = rotations.await(),
                 versions = versions.await().map { Version(it.s("id")!!, it.s("label") ?: "", it.s("created_at") ?: "") },
                 teachers = teachers.await().let { all -> val ids = spaceMembers.await(); if (isDefault || ids.isEmpty()) all else all.filter { it.s("id") in ids } }.map { Teacher(it.s("id")!!, it.s("full_name") ?: "—") },
                 sessionCount = sessions.await().size,
@@ -186,7 +206,10 @@ class S2Admin(private val repository: PresenceRepository) {
                 add(buildJsonObject {
                     put("space_id", space); put("class_name", c.className); put("weekday", c.weekday); put("start_time", c.start); put("end_time", c.end)
                     put("pair_key", c.pairKey.ifBlank { DAY_LABEL[c.weekday]!!.lowercase() }); put("pair_order", c.pairOrder); put("mode", c.mode); put("active", c.active)
-                    if (c.groupCount == null) put("group_count", JsonNull) else put("group_count", c.groupCount)
+                    if (c.groupCount == null) put("group_count", JsonNull) else put("group_count", c.groupCount.coerceIn(1, 12))
+                    if (c.sessionCount == null) put("session_count", JsonNull) else put("session_count", c.sessionCount.coerceIn(1, 30))
+                    put("rotation", c.rotation.takeIf { it in ROT_MODELS } ?: "rotation")
+                    if (c.firstDate.isNullOrBlank()) put("first_date", JsonNull) else put("first_date", LocalDate.parse(c.firstDate).toString())
                     put("updated_at", java.time.Instant.now().toString())
                 })
             }
@@ -225,6 +248,7 @@ class S2Admin(private val repository: PresenceRepository) {
                     put("space_id", space); put("code", m.code)
                     if (m.title.isNullOrBlank()) put("title", JsonNull) else put("title", m.title.trim().take(120))
                     if (m.room.isNullOrBlank()) put("room", JsonNull) else put("room", m.room.trim().take(40))
+                    if (m.series.isNullOrBlank()) put("series", JsonNull) else put("series", m.series.trim().take(60))
                     put("active", m.active); put("updated_at", java.time.Instant.now().toString())
                 })
             }
@@ -232,12 +256,21 @@ class S2Admin(private val repository: PresenceRepository) {
         audit(api, session, "manips", buildJsonObject { put("source", "android") })
     }
 
+    /** Grille de déroulement d'une classe : seules les cases différentes du calcul automatique sont gardées (vide = automatique). */
+    suspend fun saveGrid(cls: String, cells: Map<Pair<Int, Int>, String>) = repository.online { api, session ->
+        val grid = buildJsonObject {
+            cells.entries.groupBy { it.key.first }.toSortedMap().forEach { (t, l) -> put(t.toString(), buildJsonObject { l.sortedBy { it.key.second }.forEach { put(it.key.second.toString(), it.value) } }) }
+        }
+        api.patchRows(session, "v33_s2_class_slots", sp + ("class_name" to "eq.$cls"), buildJsonObject { put("grid", grid); put("updated_at", java.time.Instant.now().toString()) })
+        audit(api, session, "class_grid", buildJsonObject { put("class", cls); put("cells", cells.size); put("source", "android") })
+    }
+
     /** Paramètres complets du S2 (début, fin, nombre de groupes et de manipulations), mêmes contrôles que le site. */
     suspend fun saveSettingsFull(start: String, endDate: String?, groups: Int, manips: Int) = repository.online { api, session ->
         LocalDate.parse(start); endDate?.let { LocalDate.parse(it) }
         require(start >= "2027-01-11") { "Le S2 ne peut pas commencer avant le 11/01/2027." }
         require(endDate == null || endDate > start) { "La fin du S2 précède son début." }
-        require(groups in 1..12 && manips in 1..9) { "Groupes : 1 à 12 ; manipulations : 1 à 9." }
+        require(groups in 1..12 && manips in 1..20) { "Groupes : 1 à 12 ; manipulations : 1 à 20." }
         api.patchRows(session, "v33_s2_settings", sp, buildJsonObject {
             put("start_date", start); if (endDate == null) put("end_date", JsonNull) else put("end_date", endDate)
             put("group_count", groups); put("manip_count", manips); put("updated_at", java.time.Instant.now().toString())

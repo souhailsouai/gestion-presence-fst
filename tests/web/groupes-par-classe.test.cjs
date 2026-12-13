@@ -34,9 +34,11 @@ test('Passer une classe de 5 à 4 groupes : les étudiants du G5 rejoignent les 
   assert.ok(Math.max(...sizes)-Math.min(...sizes)<=1,'groupes équilibrés');
   assert.equal(C.balanceGroups(members.slice(0,6).map(x=>x.group_no===5?{...x,group_no:4}:x),5).moves.length>=0,true,'un nombre reste accepté');
 });
-test('Paramètres : choix 4 / 5 / 6 par classe et migration serveur',()=>{
+test('Paramètres : groupes, séances, déroulement et 1re séance par classe (V56)',()=>{
   const ui=fs.readFileSync(path.join(__dirname,'..','..','web','v33-semestres.js'),'utf8');
-  assert.ok(ui.includes('name="gc"')&&ui.includes('[4,5,6]'));
-  const sql=fs.readFileSync(path.join(__dirname,'..','..','supabase','migrations','20261126130000_v52_groupes_par_classe.sql'),'utf8');
-  assert.ok(/group_count between 4 and 6/.test(sql));
+  for(const k of ['name="gc"','name="sc"','name="rot"','name="fd"','data-gsave','data-greset','v56_s2_rotations','v37_s2_compute_plan'])assert.ok(ui.includes(k),k);
+  const sql=fs.readFileSync(path.join(__dirname,'..','..','supabase','migrations','20261213120000_v56_deroulement_par_classe.sql'),'utf8');
+  assert.ok(/group_count between 1 and 12/.test(sql));
+  assert.ok(/rotation in \('rotation', 'alternance', 'blocs'\)/.test(sql));
+  assert.ok(/backup_20261122_enseignants_s1\.v33_s2_class_slots_v56/.test(sql));
 });

@@ -86,3 +86,15 @@ test('statistiques de présence par classe',()=>{
   const r=C.attendanceStats([{class_name:'A',group:'A-G1',student:'x',status:'present',date:'2026-10-01'},{class_name:'A',group:'A-G1',student:'y',status:'absent',date:'2026-10-01'}]);
   assert.equal(r.byClass[0].rate,50);
 });
+
+test('V56 : contrôle d\'après la grille de déroulement (séries, 8 séances, 4 groupes)',()=>{
+  const grid=[["M1","M3","M5","M7"],["M5","M7","M1","M3"],["M2","M4","M6","M8"],["M6","M8","M2","M4"],["M3","M1","M7","M5"],["M7","M5","M3","M1"],["M4","M2","M8","M6"],["M8","M6","M4","M2"]];
+  const sessions=grid.map((row,t)=>({class_name:'LPC2',session_date:'2027-02-'+String(2+7*Math.min(t,3)).padStart(2,'0'),start_time:'08:30',slots:row.map((c,g)=>({group_no:g+1,manipulation_code:c,teacher_id:'T'+c}))}));
+  sessions.forEach((s,i)=>{s.session_date=new Date(Date.UTC(2027,1,2+7*i)).toISOString().slice(0,10);});
+  const ok=C.checkPlan({settings:{group_count:5,manip_count:5},classSlots:[],sessions,rotations:{LPC2:{groups:4,sessions:8,grid}}});
+  assert.deepEqual(ok.filter(i=>i.level!=='info'),[]);
+  sessions[7].slots[0].manipulation_code='M1';
+  const bad=C.checkPlan({settings:{},classSlots:[],sessions,rotations:{LPC2:{groups:4,sessions:8,grid}}});
+  assert.ok(bad.some(i=>/G1 : manque M8/.test(i.text)));
+  assert.ok(bad.some(i=>/G1 : M1 en double/.test(i.text)));
+});
