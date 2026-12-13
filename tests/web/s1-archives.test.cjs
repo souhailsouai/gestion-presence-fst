@@ -17,3 +17,14 @@ test('Archives S1 : un administrateur voit de nouveau le S1',()=>{
   c.from('sessions').select('*');assert.deepEqual(log,[['sessions','select']]);
   mod._set({currentTeacher:{isAdmin:false}});c.from('sessions').select('*');assert.deepEqual(log.slice(1),[['sessions','select'],['sessions','session_date','2026-12-12']],'un enseignant ne peut pas activer les archives');
 });
+// 13/12/2026 : le site est passé au S2 — le menu, la fiche étudiant et « À rattraper » ne montrent plus le S1.
+test('S1 masqué : libellé « Semestre 2 », présences du S1 filtrées partout',()=>{
+  const fs=require('node:fs'),path=require('node:path');
+  const v46=fs.readFileSync(path.join(__dirname,'..','..','web','v46-s1-archives.js'),'utf8');
+  assert.ok(v46.includes("'Semestre 2 (S2)'"));
+  assert.ok(v46.includes("table==='attendance'")&&v46.includes("gte('sessions.session_date',HIDE_FROM)"));
+  const v32=fs.readFileSync(path.join(__dirname,'..','..','web','v32-student-search.js'),'utf8');
+  assert.ok(v32.includes("s1Hidden==='1'"));
+  const kt=fs.readFileSync(path.join(__dirname,'..','..','app-native','src','main','java','tn','utm','fst','gestionpresence','nativeapp','data','repository','PresenceRepository.kt'),'utf8');
+  assert.ok(kt.includes('if (module == "LPC" && s1Hidden) return false'),'application : plus de section LPC3 au S2');
+});

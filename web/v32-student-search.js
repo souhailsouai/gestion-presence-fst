@@ -52,6 +52,8 @@
     let r=await c.from('attendance').select(cols).eq('student_id',studentId);
     if(r.error&&/makeup_/.test(r.error.message||'')){makeupAvailable=false;r=await c.from('attendance').select(cols.replace(',makeup_date,makeup_note','')).eq('student_id',studentId);}
     else if(!r.error)makeupAvailable=true;
+    // S1 masqué (à partir du 12/12/2026, sauf « Archives S1 ») : la fiche ne montre que les séances du S2.
+    if(!r.error&&Array.isArray(r.data)&&root.document?.body?.dataset?.s1Hidden==='1')r.data=r.data.filter(a=>String(a.sessions?.session_date||'')>='2026-12-12');
     return r;
   }
 
