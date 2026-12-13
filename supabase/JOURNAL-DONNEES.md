@@ -78,3 +78,8 @@ accès refusé à tous les utilisateurs de l'API ; seules les fonctions serveur 
 - Déclencheur `v53_class_time_sync` sur `v33_s2_class_slots` : quand le début ou la fin d'une classe change, ses séances S2 à venir (à partir d'aujourd'hui, heure de Tunis) et les séances d'appel déjà ouvertes pour ces dates prennent le nouvel horaire, seulement si elles avaient l'ancien. Les séances passées ne bougent jamais. Chaque changement est noté dans `v33_s2_audit` (« class_time »).
 - `enforce_v5_session_identity` laisse passer ce seul changement d'horaire pour un responsable d'espace non administrateur.
 - Essai annulé : PC1-A 14:00–17:00 → 13:30–16:30 : ses 5 séances à venir passent à 13:30–16:30, MPI1-A inchangée.
+
+## 2026-12-13 — Horaire S2 13h45–16h45 et avis S2 (données)
+- Sauvegarde avant modification : `backup_20261122_enseignants_s1.v21_notices_20261213` et `backup_20261122_enseignants_s1.v33_s2_class_slots_20261213`.
+- Espace MPI1 · PC1 : créneaux de MPI1-A à E et PC1-A passés de 14:00–17:00 à 13:45–16:45 ; le déclencheur V53 a mis à jour les 30 séances S2 à venir.
+- Avis « S2 — Horaire officiel » : 13h45 à 16h45. Nouvel avis « S2 — Règlement des TP » (12/12/2026 → 30/04/2027) : pas de changement de groupe, pas de permutation, pas de rattrapage dans une autre séance, absence non justifiée = 0.
