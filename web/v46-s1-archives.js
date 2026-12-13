@@ -21,6 +21,12 @@
     const from=client.from.bind(client);
     client.from=function(table){
       const qb=from(table);const col=DATE_COL[table];
+      // Présences lues avec leur séance (fiche étudiant, « À rattraper », statistiques) : pas celles du S1.
+      if(table==='attendance'&&qb&&typeof qb.select==='function'){
+        const sel=qb.select.bind(qb);
+        qb.select=function(cols){const f=sel.apply(qb,arguments);return hidden()&&f&&typeof f.gte==='function'&&/sessions!inner\([^)]*session_date/.test(String(cols||''))?f.gte('sessions.session_date',HIDE_FROM):f;};
+        return qb;
+      }
       if(!col||!qb||typeof qb.select!=='function')return qb;
       const select=qb.select.bind(qb);
       qb.select=function(){const f=select.apply(qb,arguments);return hidden()&&f&&typeof f.gte==='function'?f.gte(col,HIDE_FROM):f;};
@@ -34,6 +40,14 @@
     const h=hidden();
     doc.body.dataset.s1Hidden=h?'1':'0';
     if(h&&root.V33Semester?.get?.()==='S1')root.V33Semester.set('S2');
+    // Le menu et le titre ne parlent plus du S1 tant qu'il est masqué.
+    const label=doc.querySelector('#fst-sidebar-nav [data-tab="semestres"] .fst-nav-label');
+    if(label){if(!label.dataset.v46Orig)label.dataset.v46Orig=label.textContent;label.textContent=h?'Semestre 2 (S2)':label.dataset.v46Orig;}
+    const nb=doc.querySelector('#fst-sidebar-nav [data-tab="semestres"]');if(nb){nb.title=h?'Semestre 2 (S2)':(label?.dataset.v46Orig||nb.title);nb.setAttribute('aria-label',nb.title);}
+    const title=doc.getElementById('fst-page-title');
+    if(title&&!title.dataset.v46Watch){title.dataset.v46Watch='1';
+      const fix=()=>{if(doc.body.dataset.s1Hidden==='1'&&/Semestres S1 \/ S2/.test(title.textContent))title.textContent='Semestre 2 (S2)';};
+      new root.MutationObserver(fix).observe(title,{childList:true,characterData:true,subtree:true});fix();}
     banner();adminCard();
   }
   function banner(){

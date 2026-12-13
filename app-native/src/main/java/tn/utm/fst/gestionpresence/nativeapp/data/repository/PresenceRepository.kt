@@ -558,6 +558,8 @@ data class RepositoryData(
     }
 
     fun hasModule(module: String): Boolean {
+        // LPC3 n'a pas de S2 : sa section disparaît avec le S1 (elle revient avec « Archives S1 »).
+        if (module == "LPC" && s1Hidden) return false
         val space = spaceOfModule(module)
         return classes.any { moduleOf(it) == module } || (space != null && space != DEFAULT_SPACE && space in mySpaces)
     }

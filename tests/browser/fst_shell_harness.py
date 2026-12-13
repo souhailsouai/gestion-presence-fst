@@ -70,7 +70,7 @@ def offline_html(path=ARTIFACT):
     return html.replace('<head>','<head><script>'+STUB+'</script>',1)
 
 class Harness:
-    def __init__(self,width=1366,height=768,path=ARTIFACT):
+    def __init__(self,width=1366,height=768,path=ARTIFACT,today='2026-12-01'):
         self.p=sync_playwright().start()
         exe=os.environ.get('FST_CHROMIUM')
         if not exe and Path('/usr/bin/chromium').exists(): exe='/usr/bin/chromium'
@@ -81,7 +81,10 @@ class Harness:
         self.page.set_default_timeout(5000)
         self.errors=[]
         self.page.on('pageerror',lambda e:self.errors.append(str(e)))
-        self.page.set_content(offline_html(path),wait_until='domcontentloaded')
+        # Les tests datent du S1 : la date est figée avant le 12/12/2026 (fin du S1) ; today=None garde la vraie date.
+        html=offline_html(path)
+        if today: html=html.replace('<head>','<head><script>window.V46_TODAY='+repr(today)+';</script>',1)
+        self.page.set_content(html,wait_until='domcontentloaded')
         self.page.wait_for_timeout(80)
     def login_fixture(self,owner=True,admin=True,mode='admin',name='Enseignant de test'):
         self.page.evaluate('''async ({owner,admin,mode,name})=>{
