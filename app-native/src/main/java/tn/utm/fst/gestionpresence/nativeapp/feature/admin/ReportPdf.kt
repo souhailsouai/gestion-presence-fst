@@ -1,5 +1,6 @@
 package tn.utm.fst.gestionpresence.nativeapp.feature.admin
 
+import tn.utm.fst.gestionpresence.nativeapp.core.pdf.AcademicPdf
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Paint
@@ -29,11 +30,11 @@ object ReportPdf {
         val doc = PdfDocument(); var pageNo = 0
         val W = 595f; val H = 842f; val M = 36f
         var page: PdfDocument.Page? = null; var y = 0f
-        val title = Paint().apply { textSize = 15f; typeface = Typeface.DEFAULT_BOLD; color = Color.rgb(28, 61, 94); isAntiAlias = true }
-        val head = Paint().apply { textSize = 9f; typeface = Typeface.DEFAULT_BOLD; color = Color.WHITE; isAntiAlias = true }
-        val body = Paint().apply { textSize = 9f; color = Color.rgb(40, 40, 40); isAntiAlias = true }
-        val small = Paint().apply { textSize = 8.5f; color = Color.rgb(74, 88, 102); isAntiAlias = true }
-        val fill = Paint().apply { style = Paint.Style.FILL }
+        val title = AcademicPdf.InkPaint().apply { textSize = 15f; typeface = Typeface.DEFAULT_BOLD; color = Color.rgb(28, 61, 94); isAntiAlias = true }
+        val head = AcademicPdf.InkPaint().apply { textSize = 9f; typeface = Typeface.DEFAULT_BOLD; color = Color.WHITE; isAntiAlias = true }
+        val body = AcademicPdf.InkPaint().apply { textSize = 9f; color = Color.rgb(40, 40, 40); isAntiAlias = true }
+        val small = AcademicPdf.InkPaint().apply { textSize = 8.5f; color = Color.rgb(74, 88, 102); isAntiAlias = true }
+        val fill = AcademicPdf.FillPaint().apply { style = Paint.Style.FILL }
         fun newPage() { page?.let { doc.finishPage(it) }; pageNo++; page = doc.startPage(PdfDocument.PageInfo.Builder(W.toInt(), H.toInt(), pageNo).create()); y = M
             page!!.canvas.drawText("Faculté des Sciences de Tunis — Rapport de présence des TP — page $pageNo", M, H - 18f, small) }
         fun ensure(h: Float) { if (page == null || y + h > H - 40f) newPage() }

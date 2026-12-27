@@ -394,7 +394,7 @@
       doc.setDrawColor(40);doc.setLineWidth(0.2);
       const levels=[...new Set(names.map(n=>n.split('-')[0]))].join(' / ');
       box(X,y,W,8,[243,241,234]);doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(20);doc.text(`[${levels}] - [${d.settings.academic_year}] - [SEMESTRE 2]`,X+W/2,y+5.5,{align:'center'});y+=8;
-      box(X,y,W,12,[243,241,234]);doc.setFontSize(16);doc.text('PLANNING DES TP DE PHYSIQUE',X+W/2,y+8.3,{align:'center'});y+=12;
+      box(X,y,W,12,[243,241,234]);doc.setFontSize(16);doc.text('PLANNING DES TP DE PHYSIQUE',X+W/2,y+8.3,{align:'center'});y+=12;root.V57PdfAcademique&&root.V57PdfAcademique.logos(doc,X,y-20,W,20);
       box(X,y,W,9,[255,242,0]);doc.setFontSize(12);doc.text(names.join('  /  ')+(multi?(pg.mode==='bloc'?'   (l\'une après l\'autre, comme au S1)':'   (une semaine sur deux)'):''),X+W/2,y+6.3,{align:'center'});y+=9;
       box(X,y,c0,9);doc.setTextColor(190,0,0);doc.setFontSize(9);doc.text(slot?C().DAY_LABEL[slot.weekday]:'',X+c0/2,y+6,{align:'center'});doc.setTextColor(20);
       if(multi){box(X+c0,y,c1,9,[221,235,247]);doc.text('Classe',X+c0+c1/2,y+6,{align:'center'});}
@@ -450,7 +450,7 @@
       const hours=`${hhmm(slot.start_time)} – ${hhmm(slot.end_time)}`;
       /* Page de garde */
       page();let y=22;
-      doc.setFont('helvetica','bold');doc.setFontSize(10.5);doc.setTextColor(40);doc.text('UNIVERSITÉ DE TUNIS EL MANAR — FACULTÉ DES SCIENCES DE TUNIS',W/2,y,{align:'center'});y+=7;
+      root.V57PdfAcademique&&root.V57PdfAcademique.logos(doc,M,y-12,IW,22);doc.setFont('helvetica','bold');doc.setFontSize(10.5);doc.setTextColor(40);doc.text('UNIVERSITÉ DE TUNIS EL MANAR — FACULTÉ DES SCIENCES DE TUNIS',W/2,y,{align:'center'});y+=7;
       band(M+12,y,IW-24,11,[243,239,200],'CAHIER DE PRÉSENCE — TRAVAUX PRATIQUES DE PHYSIQUE',15);y+=15;
       band(M+12,y,IW-24,10,[215,215,215],day.toUpperCase(),16);y+=10;
       const cw=(IW-24)/names.length;names.forEach((n,i)=>band(M+12+i*cw,y,cw,10,CLASS_RGB[i%CLASS_RGB.length],n,14));y+=18;
@@ -524,7 +524,7 @@
       doc.setFillColor(220,230,241);doc.rect(M,M,IW,10,'F');
       doc.setFont('times','bold');doc.setFontSize(16);doc.setTextColor(25);doc.text(`LISTE DES GROUPES D'ÉTUDIANTS - ${cls}`,W/2,M+7,{align:'center'});
       doc.setFillColor(255,242,204);doc.rect(M,M+10,IW,7,'F');
-      doc.setFontSize(10.5);doc.text(`Année universitaire ${year} - Répartition en ${G} groupes`,W/2,M+15,{align:'center'});
+      doc.setFontSize(10.5);doc.text(`Année universitaire ${year} - Répartition en ${G} groupes`,W/2,M+15,{align:'center'});root.V57PdfAcademique&&root.V57PdfAcademique.logos(doc,M,M,IW,17);
       // Blocs de groupes
       const top=M+21,foot=8,gapB=5,avail=H-top-M-foot-(blocks-1)*gapB,bh=avail/blocks,rh=bh/(R+2),gw=(IW-nw)/per;
       const fs=Math.max(8,Math.min(11,rh*1.75));

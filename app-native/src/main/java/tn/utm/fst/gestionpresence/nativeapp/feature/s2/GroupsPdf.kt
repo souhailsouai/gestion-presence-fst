@@ -1,5 +1,6 @@
 package tn.utm.fst.gestionpresence.nativeapp.feature.s2
 
+import tn.utm.fst.gestionpresence.nativeapp.core.pdf.AcademicPdf
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Paint
@@ -31,7 +32,7 @@ object GroupsPdf {
             n++
             val page = doc.startPage(PdfDocument.PageInfo.Builder((W * MM).toInt(), (H * MM).toInt(), n).create())
             val c = page.canvas
-            fun paint(size: Float, style: Int, color: Int, align: Paint.Align) = Paint().apply {
+            fun paint(size: Float, style: Int, color: Int, align: Paint.Align) = AcademicPdf.InkPaint().apply {
                 textSize = size; this.color = color; isAntiAlias = true; textAlign = align; typeface = Typeface.create(Typeface.SERIF, style)
             }
             fun text(t: String, x: Float, y: Float, size: Float, style: Int = Typeface.NORMAL, color: Int = Color.rgb(25, 25, 25), align: Paint.Align = Paint.Align.LEFT) =
@@ -41,10 +42,10 @@ object GroupsPdf {
                 var cut = t; while (cut.length > 3 && p.measureText("$cut…") / MM > widthMm) cut = cut.dropLast(1)
                 return "$cut…"
             }
-            val fill = Paint().apply { style = Paint.Style.FILL; isAntiAlias = true }
+            val fill = AcademicPdf.FillPaint().apply { style = Paint.Style.FILL; isAntiAlias = true }
             fun box(x: Float, y: Float, w: Float, h: Float, bg: Int?, line: Int = Color.rgb(150, 150, 150), width: Float = 0.6f) {
                 if (bg != null) { fill.color = bg; c.drawRect(x * MM, y * MM, (x + w) * MM, (y + h) * MM, fill) }
-                c.drawRect(x * MM, y * MM, (x + w) * MM, (y + h) * MM, Paint().apply { style = Paint.Style.STROKE; strokeWidth = width; color = line; isAntiAlias = true })
+                c.drawRect(x * MM, y * MM, (x + w) * MM, (y + h) * MM, AcademicPdf.RulePaint().apply { style = Paint.Style.STROKE; strokeWidth = width; color = line; isAntiAlias = true })
             }
             val lists = (1..G).map { g -> act.filter { it.groupNo == g }.map { it.name }.sortedWith(String.CASE_INSENSITIVE_ORDER) }
             val R = maxOf(12, lists.maxOf { it.size })
@@ -53,6 +54,7 @@ object GroupsPdf {
             text("LISTE DES GROUPES D'ÉTUDIANTS - $cls", W / 2, M + 7f, 16f, Typeface.BOLD, align = Paint.Align.CENTER)
             fill.color = Color.rgb(255, 242, 204); c.drawRect(M * MM, (M + 10) * MM, (M + IW) * MM, (M + 17) * MM, fill)
             text("Année universitaire $academicYear - Répartition en $G groupes", W / 2, M + 15f, 10.5f, Typeface.BOLD, align = Paint.Align.CENTER)
+            AcademicPdf.logos(context, c, M, M, IW, 17f)
             // Blocs de groupes
             val top = M + 21f; val foot = 8f; val gapB = 5f
             val bh = (H - top - M - foot - (blocks - 1) * gapB) / blocks; val rh = bh / (R + 2); val gw = (IW - nw) / per

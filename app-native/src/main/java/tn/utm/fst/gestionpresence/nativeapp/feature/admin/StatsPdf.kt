@@ -1,5 +1,6 @@
 package tn.utm.fst.gestionpresence.nativeapp.feature.admin
 
+import tn.utm.fst.gestionpresence.nativeapp.core.pdf.AcademicPdf
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Paint
@@ -25,11 +26,11 @@ object StatsPdf {
         val doc = PdfDocument(); var pageNo = 0
         var page = doc.startPage(PdfDocument.PageInfo.Builder((210 * MM).toInt(), (297 * MM).toInt(), ++pageNo).create())
         var c = page.canvas
-        fun paint(size: Float, bold: Boolean = false, color: Int = Color.rgb(25, 25, 25)) = Paint().apply {
+        fun paint(size: Float, bold: Boolean = false, color: Int = Color.rgb(25, 25, 25)) = AcademicPdf.InkPaint().apply {
             textSize = size; this.color = color; isAntiAlias = true; typeface = Typeface.create(Typeface.SANS_SERIF, if (bold) Typeface.BOLD else Typeface.NORMAL)
         }
-        val stroke = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 0.6f; color = Color.rgb(90, 90, 90) }
-        val fill = Paint().apply { style = Paint.Style.FILL }
+        val stroke = AcademicPdf.RulePaint().apply { style = Paint.Style.STROKE; strokeWidth = 0.6f; color = Color.rgb(90, 90, 90) }
+        val fill = AcademicPdf.FillPaint().apply { style = Paint.Style.FILL }
         fun text(t: String, x: Float, y: Float, p: Paint) = c.drawText(t, x * MM, y * MM, p)
         var y = 16f
         fun newPageIfNeeded(h: Float) { if (y + h > 285f) { doc.finishPage(page); page = doc.startPage(PdfDocument.PageInfo.Builder((210 * MM).toInt(), (297 * MM).toInt(), ++pageNo).create()); c = page.canvas; y = 18f } }

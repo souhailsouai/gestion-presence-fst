@@ -1,0 +1,4 @@
+# Profil de démarrage : le code de l'application est compilé à l'avance à l'installation
+# (ouverture et premiers défilements plus fluides). Les bibliothèques Compose ont déjà le leur.
+HSPLtn/utm/fst/gestionpresence/nativeapp/**;->**(**)**
+Ltn/utm/fst/gestionpresence/nativeapp/**;

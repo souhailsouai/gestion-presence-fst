@@ -1,6 +1,6 @@
 {
-  "version": "2.29.1",
-  "notes": "Ouverture instantanée : l'accueil s'affiche aussitôt avec les données de la dernière ouverture, puis se met à jour (barre fine en haut). Si votre application est antérieure à la version 2.13.0, désinstallez-la d'abord une seule fois.",
+  "version": "2.30.0",
+  "notes": "IMPORTANT, une seule fois : désinstallez d'abord l'application « Présence FST », puis installez la nouvelle depuis le site (souhailsouai.github.io/gestion-presence-fst/android). Sinon Android refusera la mise à jour. Vos présences et notes restent sur le serveur. Nouveautés : PDF au style LaTeX (Times, tableaux sobres, logos UTM/FST), navigation plus fluide, chaque écran garde sa position de défilement.",
   "apk": "Presence-FST.apk",
   "size": 3424627
 }

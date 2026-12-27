@@ -508,11 +508,14 @@ private fun MainShell(fullState: MainUiState, viewModel: MainViewModel) {
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             if (!state.online) OfflineCard()
             Notice(state)
+            // Chaque écran garde sa position de défilement quand on y revient (comme One UI).
+            val saveable = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
             AnimatedContent(
                 targetState = state.screen,
                 transitionSpec = { Motion.screens(this) },
                 label = "screen"
             ) { screen ->
+                saveable.SaveableStateProvider(screen.name) {
                 Box(Modifier.fillMaxSize()) {
                     when (screen) {
                         AppScreen.HOME -> HomeScreen(state, viewModel)
@@ -541,6 +544,7 @@ private fun MainShell(fullState: MainUiState, viewModel: MainViewModel) {
                         else -> Unit
                     }
                 }
+                }
             }
         }
     }
@@ -556,12 +560,17 @@ private fun FloatingTabBar(current: AppScreen, onSelect: (AppScreen) -> Unit) {
                 .clip(RoundedCornerShape(50)).background(Uphf.Surface).padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically
         ) {
+            val haptic = LocalHapticFeedback.current
             TABS.forEach { tab ->
                 val on = current == tab.screen
                 val bg by animateColorAsState(if (on) Uphf.TealSoft else Color.Transparent, tween(220), label = "onglet")
+                // Largeur de la pastille animée par un ressort (plus de saut), petite vibration au changement d'onglet.
+                val padH by androidx.compose.animation.core.animateDpAsState(if (on) 14.dp else 8.dp,
+                    androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow), label = "pastille")
                 Column(
-                    Modifier.clip(RoundedCornerShape(50)).background(bg).clickable(role = androidx.compose.ui.semantics.Role.Tab) { onSelect(tab.screen) }
-                        .padding(horizontal = if (on) 14.dp else 8.dp, vertical = 6.dp),
+                    Modifier.clip(RoundedCornerShape(50)).background(bg)
+                        .bounceClick { if (!on) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(tab.screen) }
+                        .padding(horizontal = padH, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(tab.icon, contentDescription = null, tint = if (on) Uphf.Teal else Uphf.Muted, modifier = Modifier.size(22.dp))
@@ -766,7 +775,7 @@ private fun HomeScreen(state: MainUiState, viewModel: MainViewModel) {
         }
         if (upcoming.isNotEmpty()) {
             item { SectionHeader("Mes prochains TP (S2)") }
-            items(upcoming) { (p, slot) ->
+            items(upcoming, key = { (p, slot) -> "up-" + p.id + "-" + slot.groupNo }) { (p, slot) ->
                 InfoCard(accent = Uphf.Ochre) {
                     Text("${dayName(p.date)} ${fmt(p.date)} · ${p.startTime}–${p.endTime}", color = Uphf.Muted, style = MaterialTheme.typography.bodySmall)
                     Text("${p.className} · G${slot.groupNo}", style = MaterialTheme.typography.titleMedium, color = Uphf.Title)
@@ -775,7 +784,7 @@ private fun HomeScreen(state: MainUiState, viewModel: MainViewModel) {
             }
         }
         item { SectionHeader("Dernières séances") }
-        items(mine.filter { it.sessionDate <= today() }.take(6)) { s -> SessionCard(s, data, viewModel) }
+        items(mine.filter { it.sessionDate <= today() }.take(6), key = { it.id }) { s -> SessionCard(s, data, viewModel) }
         if (mine.isEmpty()) item { EmptyState("Aucune séance à votre nom.", Icons.Default.Event) }
         item { Spacer(Modifier.height(24.dp)) }
     }
@@ -1388,7 +1397,7 @@ private fun PlanningScreen(state: MainUiState, viewModel: MainViewModel) {
                 if (list.isEmpty()) item { EmptyState("Aucune séance S2 pour $cls.") }
             } else {
                 val mine = data.plan.filter { inMonth(it.date) }.flatMap { p -> p.slots.filter { it.teacherId == me }.map { p to it } }
-                items(mine) { (p, slot) ->
+                items(mine, key = { (p, slot) -> "m-" + p.id + "-" + slot.groupNo }) { (p, slot) ->
                     InfoCard(accent = Uphf.Teal) {
                         Text("${dayName(p.date)} ${fmt(p.date)} · ${p.startTime}–${p.endTime}", color = Uphf.Muted, style = MaterialTheme.typography.bodySmall)
                         Text("${p.className} · G${slot.groupNo}", style = MaterialTheme.typography.titleMedium, color = Uphf.Title)
@@ -1401,7 +1410,7 @@ private fun PlanningScreen(state: MainUiState, viewModel: MainViewModel) {
             val s1 = data.sessions.filter { semesterOf(it.sessionDate) == "S1" && inMonth(it.sessionDate) }
             val s1Cycle = data.s1Plan.filter { it.className == cls && inMonth(it.date) }
             if (mode == "class" && s1Cycle.isNotEmpty()) {
-                items(s1Cycle) { p -> S1PlanCard(p, data, me, if (state.isAdmin) viewModel else null) }
+                items(s1Cycle, key = { it.id }) { p -> S1PlanCard(p, data, me, if (state.isAdmin) viewModel else null) }
             } else if (mode == "class") {
                 val byDate = s1.filter { classOf(data.className(it.classId)) == cls }.groupBy { it.sessionDate }.toSortedMap()
                 byDate.forEach { (date, sessions) ->
@@ -1432,7 +1441,7 @@ private fun PlanningScreen(state: MainUiState, viewModel: MainViewModel) {
                 }
             } else {
                 val mine = s1.filter { it.teacherId == me }.sortedByDescending { it.sessionDate }
-                items(mine) { s ->
+                items(mine, key = { it.id }) { s ->
                     InfoCard(accent = Uphf.Teal) {
                         Text("${dayName(s.sessionDate)} ${fmt(s.sessionDate)} · ${s.startTime}–${s.endTime}", color = Uphf.Muted, style = MaterialTheme.typography.bodySmall)
                         Text(data.className(s.classId), style = MaterialTheme.typography.titleMedium, color = Uphf.Title)
@@ -1647,7 +1656,7 @@ private fun StudentDetailScreen(state: MainUiState, viewModel: MainViewModel) {
         if (state.isAdmin) item { StudentAdminActions(student, viewModel) { viewModel.navigate(AppScreen.STUDENTS) } }
         if (state.isAdmin) item { ChangeGroupCard(student, data, viewModel) }
         item { SectionHeader("Historique") }
-        items(history) { rec ->
+        items(history, key = { it.id }) { rec ->
             val s = sessionsById[rec.sessionId]
             InfoCard(accent = statusColor(rec.status)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
