@@ -1,5 +1,6 @@
 package tn.utm.fst.gestionpresence.nativeapp.feature.s2
 
+import tn.utm.fst.gestionpresence.nativeapp.core.pdf.AcademicPdf
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -40,9 +41,9 @@ object PlanningPdf {
             pages++
             val page = doc.startPage(PdfDocument.PageInfo.Builder((297 * MM).toInt(), (210 * MM).toInt(), pages).create())
             val c = page.canvas
-            val line = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 0.6f; color = Color.rgb(40, 40, 40) }
-            val fill = Paint().apply { style = Paint.Style.FILL }
-            fun txt(size: Float, bold: Boolean = true, color: Int = Color.rgb(20, 20, 20), italic: Boolean = false) = Paint().apply {
+            val line = AcademicPdf.RulePaint().apply { style = Paint.Style.STROKE; strokeWidth = 0.6f; color = Color.rgb(40, 40, 40) }
+            val fill = AcademicPdf.FillPaint().apply { style = Paint.Style.FILL }
+            fun txt(size: Float, bold: Boolean = true, color: Int = Color.rgb(20, 20, 20), italic: Boolean = false) = AcademicPdf.InkPaint().apply {
                 textSize = size; this.color = color; isAntiAlias = true; textAlign = Paint.Align.CENTER
                 typeface = Typeface.create(Typeface.SANS_SERIF, when { bold && italic -> Typeface.BOLD_ITALIC; bold -> Typeface.BOLD; italic -> Typeface.ITALIC; else -> Typeface.NORMAL })
             }
@@ -63,6 +64,7 @@ object PlanningPdf {
             val levels = names.map { it.substringBefore('-') }.distinct().joinToString(" / ")
             box(X, y, W, 8f, Color.rgb(243, 241, 234)); text("[$levels] - [$academicYear] - [SEMESTRE 2]", X + W / 2, y + 5.5f, txt(10f)); y += 8f
             box(X, y, W, 12f, Color.rgb(243, 241, 234)); text("PLANNING DES TP DE PHYSIQUE", X + W / 2, y + 8.3f, txt(16f)); y += 12f
+            AcademicPdf.logos(context, c, X, y - 20f, W, 20f)
             val band = names.joinToString("  /  ") + if (!multi) "" else if (mode == "bloc") "   (l'une après l'autre, comme au S1)" else "   (une semaine sur deux)"
             box(X, y, W, 9f, Color.rgb(255, 242, 0)); text(band, X + W / 2, y + 6.3f, txt(12f)); y += 9f
             box(X, y, c0, 9f); text(slot?.let { DAY_LABEL[it.first] }.orEmpty(), X + c0 / 2, y + 6f, txt(9f, color = Color.rgb(190, 0, 0)))

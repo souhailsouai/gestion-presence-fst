@@ -105,6 +105,7 @@ tags = [
     '<script src="./v46-s1-archives.js"></script>',
     '<script src="./v48-maintenant.js"></script>',
     '<script src="./v49-pdf-lisible.js"></script>',
+    '<script src="./v57-pdf-academique.js"></script>',
     '<script src="./v50-appel.js"></script>',
     '<script src="./v54-espaces.js"></script>',
 ]
@@ -152,6 +153,7 @@ for marker in [
     'v46-s1-archives.js',
     'v48-maintenant.js',
     'v49-pdf-lisible.js',
+    'v57-pdf-academique.js',
     'v50-appel.js',
     'v54-espaces.js',
     'data-fst-shell-css="inline"',

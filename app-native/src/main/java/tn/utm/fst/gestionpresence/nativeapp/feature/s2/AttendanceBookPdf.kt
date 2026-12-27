@@ -1,5 +1,6 @@
 package tn.utm.fst.gestionpresence.nativeapp.feature.s2
 
+import tn.utm.fst.gestionpresence.nativeapp.core.pdf.AcademicPdf
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Paint
@@ -43,6 +44,7 @@ object AttendanceBookPdf {
                 n++; val page = doc.startPage(PdfDocument.PageInfo.Builder((297 * MM).toInt(), (210 * MM).toInt(), n).create())
                 val p = Painter(page.canvas)
                 var y = 22f
+                AcademicPdf.logos(context, page.canvas, M, y - 12f, IW, 22f)
                 p.text("UNIVERSITÉ DE TUNIS EL MANAR — FACULTÉ DES SCIENCES DE TUNIS", W / 2, y, 10.5f); y += 7f
                 p.band(M + 12, y, IW - 24, 11f, CREAM, "CAHIER DE PRÉSENCE — TRAVAUX PRATIQUES DE PHYSIQUE", 15f); y += 15f
                 p.band(M + 12, y, IW - 24, 10f, Color.rgb(215, 215, 215), day.uppercase(), 16f); y += 10f
@@ -139,9 +141,9 @@ object AttendanceBookPdf {
     private fun ink(c: Int): Int = if (Color.red(c) * 0.299 + Color.green(c) * 0.587 + Color.blue(c) * 0.114 > 165) Color.rgb(30, 30, 30) else Color.WHITE
 
     private class Painter(val c: android.graphics.Canvas) {
-        private val stroke = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 0.7f; color = Color.rgb(40, 40, 40); isAntiAlias = true }
-        private val fill = Paint().apply { style = Paint.Style.FILL; isAntiAlias = true }
-        fun paint(size: Float, bold: Boolean, italic: Boolean, color: Int, center: Boolean) = Paint().apply {
+        private val stroke = AcademicPdf.RulePaint().apply { style = Paint.Style.STROKE; strokeWidth = 0.7f; color = Color.rgb(40, 40, 40); isAntiAlias = true }
+        private val fill = AcademicPdf.FillPaint().apply { style = Paint.Style.FILL; isAntiAlias = true }
+        fun paint(size: Float, bold: Boolean, italic: Boolean, color: Int, center: Boolean) = AcademicPdf.InkPaint().apply {
             textSize = size; this.color = color; isAntiAlias = true; textAlign = if (center) Paint.Align.CENTER else Paint.Align.LEFT
             typeface = Typeface.create(Typeface.SANS_SERIF, when { bold && italic -> Typeface.BOLD_ITALIC; bold -> Typeface.BOLD; italic -> Typeface.ITALIC; else -> Typeface.NORMAL })
         }
