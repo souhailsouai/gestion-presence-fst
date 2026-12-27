@@ -1,6 +1,6 @@
 {
-  "version": "2.31.0",
-  "notes": "Application nettement plus fluide (moteur d'affichage Compose récent, le même que l'application du laboratoire 2MSiPI). Si votre application est antérieure à la 2.30.0 : une seule fois, désinstallez d'abord « Présence FST », puis installez la nouvelle depuis le site (souhailsouai.github.io/gestion-presence-fst/android). Vos présences et notes restent sur le serveur.",
+  "version": "2.32.0",
+  "notes": "Nouvelles couleurs, celles de l'application du laboratoire 2MSiPI : bandeau bleu nuit en haut, indigo, fond lavande. Si votre application est antérieure à la 2.30.0 : une seule fois, désinstallez d'abord « Présence FST », puis installez la nouvelle depuis le site (souhailsouai.github.io/gestion-presence-fst/android). Vos présences et notes restent sur le serveur.",
   "apk": "Presence-FST.apk",
   "size": 3510881
 }

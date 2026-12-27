@@ -63,7 +63,7 @@
     const area=line+` L${pts[pts.length-1][0].toFixed(1)} ${H-pb} L${pts[0][0].toFixed(1)} ${H-pb} Z`;
     const grid=[0,25,50,75,100].map(v=>`<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" class="v33s-grid"/><text x="${pl-6}" y="${y(v)+3}" text-anchor="end" class="v33s-axis">${v}</text>`).join('');
     return `<div class="v33-scroll"><svg class="v33s-trend" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Taux de présence par date">
-      <defs><linearGradient id="v33s-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b7a9c" stop-opacity=".16"/><stop offset="1" stop-color="#0b7a9c" stop-opacity="0"/></linearGradient></defs>
+      <defs><linearGradient id="v33s-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#354a95" stop-opacity=".16"/><stop offset="1" stop-color="#354a95" stop-opacity="0"/></linearGradient></defs>
       ${grid}<path d="${area}" fill="url(#v33s-grad)" class="v33s-area"/><path d="${line}" class="v33s-line" pathLength="1"/>
       ${list.map((d,i)=>`<g class="v33s-pt"><circle cx="${pts[i][0]}" cy="${pts[i][1]}" r="5" class="${tone(d.rate)}"><title>${fmt(d.key)} : ${d.rate} % (${d.p}/${d.t}) · ${d.a} absence(s)</title></circle><text x="${pts[i][0]}" y="${H-8}" text-anchor="middle" class="v33s-axis">${short(d.key)}</text><text x="${pts[i][0]}" y="${pts[i][1]-10}" text-anchor="middle" class="v33s-val">${Math.round(d.rate)}</text></g>`).join('')}
     </svg></div>`;
