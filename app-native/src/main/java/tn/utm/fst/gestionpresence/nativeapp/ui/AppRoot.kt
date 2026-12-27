@@ -556,7 +556,7 @@ private fun FloatingTabBar(current: AppScreen, onSelect: (AppScreen) -> Unit) {
     Box(Modifier.fillMaxWidth().background(Uphf.Background).navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp)) {
         Row(
             Modifier.fillMaxWidth().height(64.dp)
-                .shadow(14.dp, RoundedCornerShape(50), ambientColor = Color(0x331C3D5E), spotColor = Color(0x331C3D5E))
+                .shadow(14.dp, RoundedCornerShape(50), ambientColor = Color(0x33192448), spotColor = Color(0x33192448))
                 .clip(RoundedCornerShape(50)).background(Uphf.Surface).padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically
         ) {
@@ -583,27 +583,40 @@ private fun FloatingTabBar(current: AppScreen, onSelect: (AppScreen) -> Unit) {
 
 @Composable
 private fun TopBar(state: MainUiState, viewModel: MainViewModel, module: String?, modules: List<Pair<String, String>>, onModule: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Uphf.Background).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = if (backOf(state.screen) == null) 22.dp else 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Bandeau bleu nuit (palette du laboratoire) : icônes de la barre d'état en blanc tant qu'il est affiché.
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(Uphf.dark) {
+        val window = (view.context as? android.app.Activity)?.window
+        val ctl = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+        ctl?.isAppearanceLightStatusBars = false
+        onDispose { ctl?.isAppearanceLightStatusBars = !Uphf.dark }
+    }
+    Column(Modifier.fillMaxWidth().background(Uphf.Background)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)).background(Uphf.Band).statusBarsPadding().padding(bottom = 6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = if (backOf(state.screen) == null) 18.dp else 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             val back = backOf(state.screen)
             if (back != null) {
-                IconButton(onClick = { viewModel.navigate(back) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = Uphf.Title) }
+                IconButton(onClick = { viewModel.navigate(back) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = Uphf.OnBand) }
             } else {
                 Spacer(Modifier.width(10.dp))
-                Image(painterResource(R.drawable.fst_logo), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.height(30.dp).width(52.dp))
-                Spacer(Modifier.width(8.dp))
+                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White).padding(horizontal = 6.dp, vertical = 3.dp)) {
+                    Image(painterResource(R.drawable.fst_logo), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.height(26.dp).width(46.dp))
+                }
+                Spacer(Modifier.width(10.dp))
             }
             Column(Modifier.weight(1f)) {
                 // Grand titre (One UI) sur les écrans principaux, titre moyen sur les écrans de détail.
-                Text(screenTitle(state.screen), style = if (back == null && state.screen != AppScreen.HOME) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge, color = Uphf.Title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${shortName(state.profile?.fullName)} · ${currentSemester()} · ${modules.firstOrNull { it.first == module && it.first != "PHY" }?.second ?: "2026/2027"}", style = MaterialTheme.typography.bodySmall, color = Uphf.Muted, maxLines = 1)
+                Text(screenTitle(state.screen), style = if (back == null && state.screen != AppScreen.HOME) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge, color = Uphf.OnBand, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${shortName(state.profile?.fullName)} · ${currentSemester()} · ${modules.firstOrNull { it.first == module && it.first != "PHY" }?.second ?: "2026/2027"}", style = MaterialTheme.typography.bodySmall, color = Uphf.OnBandMuted, maxLines = 1)
             }
-            IconButton(onClick = viewModel::refresh, enabled = state.online) { Icon(Icons.Default.Refresh, contentDescription = "Actualiser", tint = Uphf.Teal) }
+            IconButton(onClick = viewModel::refresh, enabled = state.online) { Icon(Icons.Default.Refresh, contentDescription = "Actualiser", tint = Uphf.OnBand) }
         }
+    }
         if (module != null && modules.size > 1 && state.screen != AppScreen.ATTENDANCE && state.screen != AppScreen.STUDENT_DETAIL) {
             if (modules.size <= 3) Segmented(modules, module, Modifier.padding(horizontal = 14.dp, vertical = 4.dp), onModule)
             else Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { ChipRow(modules, module, onModule) }
         }
+        Spacer(Modifier.height(6.dp))
     }
 }
 
@@ -613,7 +626,7 @@ private fun TopBar(state: MainUiState, viewModel: MainViewModel, module: String?
 
 @Composable
 private fun Segmented(options: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(if (Uphf.dark) Color(0xFF222C34) else Color(0xFFE4E8EB)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(if (Uphf.dark) Color(0xFF242B45) else Color(0xFFE6E7F2)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         options.forEach { (key, label) ->
             val on = key == selected
             Box(
@@ -794,7 +807,7 @@ private fun HomeScreen(state: MainUiState, viewModel: MainViewModel) {
 private fun LoadingSkeleton() {
     val pulse = rememberInfiniteTransition(label = "squelette")
     val alpha by pulse.animateFloat(0.45f, 0.9f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "alpha")
-    val block = if (Uphf.dark) Color(0xFF222C34) else Color(0xFFE4E8EB)
+    val block = if (Uphf.dark) Color(0xFF242B45) else Color(0xFFE6E7F2)
     @Composable fun Bar(w: Float, h: Int, r: Int = 14) = Box(Modifier.fillMaxWidth(w).height(h.dp).clip(RoundedCornerShape(r.dp)).background(block.copy(alpha = alpha)))
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 22.dp, vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Bar(0.45f, 16); Bar(0.7f, 34)

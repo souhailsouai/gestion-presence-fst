@@ -17,30 +17,34 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Palette FST (style One UI 9) : bleu canard profond, ocre, titres bleu nuit ; mode sombre automatique. */
+/** Palette du laboratoire 2MSiPI (choix B) : indigo, titres bleu nuit, fond lavande, bandeau bleu nuit en haut ; mode sombre automatique. */
 object Uphf {
     /** Suit le thème du téléphone (réglé par [UphfTheme]). Lecture observée : tout se redessine au changement. */
     var dark by mutableStateOf(false)
     private fun c(light: Long, night: Long) = Color(if (dark) night else light)
-    val Teal get() = c(0xFF0A6E8C, 0xFF5BB8D6)
-    val TealDark get() = c(0xFF085A73, 0xFF7FD0EA)
-    val TealSoft get() = c(0xFFE6F1F5, 0xFF12384A)
+    val Teal get() = c(0xFF354A95, 0xFF9AACEB)
+    val TealDark get() = c(0xFF27377A, 0xFFB8C5F2)
+    val TealSoft get() = c(0xFFE8EAF6, 0xFF222B57)
     /** Texte posé sur un fond Teal. */
-    val OnTeal get() = c(0xFFFFFFFF, 0xFF0E1418)
+    val OnTeal get() = c(0xFFFFFFFF, 0xFF0E1220)
     val Ochre get() = c(0xFF9A7333, 0xFFE2C08A)
     val OchreDark get() = c(0xFF82602A, 0xFFE9CC9C)
     val OchreSoft get() = c(0xFFF6F0E6, 0xFF3A2F1C)
-    val Title get() = c(0xFF1C3D5E, 0xFFE8EEF2)
-    val Text get() = c(0xFF4A5866, 0xFFC5CED6)
-    val Muted get() = c(0xFF5E6A76, 0xFF9AA7B2)
-    val Line get() = c(0xFFE3E6EA, 0xFF26313A)
+    val Title get() = c(0xFF192448, 0xFFE8EAF4)
+    val Text get() = c(0xFF515B75, 0xFFC5CADA)
+    val Muted get() = c(0xFF5F6883, 0xFF9CA3BA)
+    val Line get() = c(0xFFDEDEE9, 0xFF2A3150)
     /** Fond gris clair des écrans et blocs blancs arrondis (One UI). */
-    val Background get() = c(0xFFF2F4F5, 0xFF0E1418)
-    val Surface get() = c(0xFFFFFFFF, 0xFF1B242B)
+    val Background get() = c(0xFFF5F5FC, 0xFF0E1220)
+    val Surface get() = c(0xFFFFFFFF, 0xFF1A2033)
+    /** Bandeau bleu nuit du haut (comme l'application du laboratoire) et texte posé dessus. */
+    val Band get() = c(0xFF1D2751, 0xFF151B36)
+    val OnBand get() = Color(0xFFFFFFFF)
+    val OnBandMuted get() = Color(0xFFC9CDEA)
     val Good get() = Teal
     val Mid get() = c(0xFFB08A45, 0xFFE2C08A)
-    val Bad get() = c(0xFFB4554B, 0xFFF09A8F)
-    val BadSoft get() = c(0xFFF8ECEA, 0xFF3A1F1C)
+    val Bad get() = c(0xFFAD3526, 0xFFF09A8F)
+    val BadSoft get() = c(0xFFF9ECEA, 0xFF3A1F1C)
     val Late get() = Mid
     val Justified get() = c(0xFF6E8FB0, 0xFF9DB8D4)
 
@@ -55,8 +59,8 @@ private fun uphfColors() = (if (Uphf.dark) darkColorScheme(
     primary = Uphf.Teal, onPrimary = Uphf.OnTeal, primaryContainer = Uphf.TealSoft, onPrimaryContainer = Uphf.TealDark,
     secondary = Uphf.Ochre, onSecondary = Color(0xFF1D1A14), secondaryContainer = Uphf.OchreSoft, onSecondaryContainer = Uphf.OchreDark,
     tertiary = Uphf.Title, background = Uphf.Background, onBackground = Uphf.Title, surface = Uphf.Surface, onSurface = Uphf.Title,
-    surfaceVariant = Color(0xFF222C34), onSurfaceVariant = Uphf.Text, outline = Uphf.Line, outlineVariant = Uphf.Line, error = Uphf.Bad, errorContainer = Uphf.BadSoft,
-    surfaceContainer = Uphf.Surface, surfaceContainerHigh = Color(0xFF222C34), surfaceContainerLow = Uphf.Surface
+    surfaceVariant = Color(0xFF242B45), onSurfaceVariant = Uphf.Text, outline = Uphf.Line, outlineVariant = Uphf.Line, error = Uphf.Bad, errorContainer = Uphf.BadSoft,
+    surfaceContainer = Uphf.Surface, surfaceContainerHigh = Color(0xFF242B45), surfaceContainerLow = Uphf.Surface
 ) else lightColorScheme(
     primary = Uphf.Teal,
     onPrimary = Color.White,
@@ -71,7 +75,7 @@ private fun uphfColors() = (if (Uphf.dark) darkColorScheme(
     onBackground = Uphf.Title,
     surface = Color.White,
     onSurface = Uphf.Title,
-    surfaceVariant = Color(0xFFF1F4F6),
+    surfaceVariant = Color(0xFFF0F0F8),
     onSurfaceVariant = Uphf.Text,
     outline = Uphf.Line,
     outlineVariant = Uphf.Line,

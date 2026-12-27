@@ -281,7 +281,7 @@ private fun WeekGrid(s: S2Snapshot, onToggle: (Week, Excluded?) -> Unit) {
             val days = (0..5).count { d -> val day = LocalDate.parse(w.mon).plusDays(d.toLong()).toString(); validated.any { day in it.startsOn..it.endsOn } }
             val pending = s.excluded.any { !it.validated && it.startsOn <= w.sat && it.endsOn >= w.mon }
             val (bg, border, tagColor, tag) = when {
-                full != null -> Quad(if (Uphf.dark) Color(0xFF222C34) else Color(0xFFEEF1F4), Uphf.Line, Uphf.Bad, "Exclue")
+                full != null -> Quad(if (Uphf.dark) Color(0xFF242B45) else Color(0xFFEFEFF7), Uphf.Line, Uphf.Bad, "Exclue")
                 days > 0 -> Quad(Uphf.OchreSoft, Color(0xFFDCC8A3), Uphf.Ochre, "$days j exclu${if (days > 1) "s" else ""}")
                 pending -> Quad(Uphf.Surface, Color(0xFFDCC8A3), Uphf.Ochre, "À valider")
                 else -> Quad(Uphf.Surface, Uphf.Line, Uphf.Teal, "TP")
