@@ -1,0 +1,24 @@
+# Maintien en éveil de Supabase (plan gratuit : pause après 7 jours sans activité, par exemple pendant les vacances).
+# Chaque jour, une lecture très légère (fonction keepalive, aucune donnée). En cas d'échec, GitHub envoie un e-mail.
+name: maintien-eveil
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch: {}
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Lecture légère
+        run: |
+          for i in 1 2 3; do
+            r=$(curl -s -o out.txt -w '%{http_code}' -X POST \
+              'https://dbslzmvzbxczpqyektpx.supabase.co/rest/v1/rpc/keepalive' \
+              -H 'apikey: sb_publishable_wKwmPnXS_Q7REGU57hTIyw_eqxhIXLT' -H 'Content-Type: application/json' -d '{}')
+            cat out.txt; echo " ($r)"
+            [ "$r" = "200" ] && exit 0
+            sleep 60
+          done
+          echo "Supabase ne répond pas : vérifier le tableau de bord (projet en pause ?)"; exit 1
