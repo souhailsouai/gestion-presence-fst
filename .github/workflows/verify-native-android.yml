@@ -34,7 +34,7 @@ jobs:
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.14'
 
       - name: Verify native online-only contract
         shell: bash

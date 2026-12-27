@@ -1,6 +1,6 @@
 {
-  "version": "2.30.0",
-  "notes": "IMPORTANT, une seule fois : désinstallez d'abord l'application « Présence FST », puis installez la nouvelle depuis le site (souhailsouai.github.io/gestion-presence-fst/android). Sinon Android refusera la mise à jour. Vos présences et notes restent sur le serveur. Nouveautés : PDF au style LaTeX (Times, tableaux sobres, logos UTM/FST), navigation plus fluide, chaque écran garde sa position de défilement.",
+  "version": "2.31.0",
+  "notes": "Application nettement plus fluide (moteur d'affichage Compose récent, le même que l'application du laboratoire 2MSiPI). Si votre application est antérieure à la 2.30.0 : une seule fois, désinstallez d'abord « Présence FST », puis installez la nouvelle depuis le site (souhailsouai.github.io/gestion-presence-fst/android). Vos présences et notes restent sur le serveur.",
   "apk": "Presence-FST.apk",
-  "size": 3424627
+  "size": 3510881
 }
