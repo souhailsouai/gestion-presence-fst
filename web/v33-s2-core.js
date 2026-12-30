@@ -7,7 +7,7 @@
   else root.V33S2Core=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
-  const S2_MIN_DATE='2027-01-11';
+  const S2_MIN_DATE='2026-12-12',S2_START='2027-01-11'; // première date possible (après le S1) ; début par défaut
   const DAY_LABEL={1:'Lundi',2:'Mardi',3:'Mercredi',4:'Jeudi',5:'Vendredi',6:'Samedi'};
 
   function iso(d){return d.toISOString().slice(0,10);}
@@ -62,7 +62,7 @@
      kept : séances conservées (verrouillées, ou antérieures à fromDate) ; elles comptent
      dans la rotation et occupent leur date. */
   function generatePlan(input){
-    const settings=Object.assign({group_count:5,manip_count:5,start_date:S2_MIN_DATE,end_date:null},input.settings||{});
+    const settings=Object.assign({group_count:5,manip_count:5,start_date:S2_START,end_date:null},input.settings||{});
     const start=settings.start_date<S2_MIN_DATE?S2_MIN_DATE:settings.start_date;
     const from=input.fromDate&&input.fromDate>start?input.fromDate:start;
     const end=settings.end_date||addDays(start,7*30);
@@ -113,7 +113,7 @@
     const byClass=new Map();
     const at=new Map();const shared=new Set();
     for(const s of input.sessions||[]){
-      if(s.session_date<S2_MIN_DATE)issues.push({level:'erreur',text:`${s.class_name} ${fmt(s.session_date)} : avant le début du S2 (11/01/2027).`});
+      const first=settings.start_date||S2_START;if(s.session_date<first)issues.push({level:'erreur',text:`${s.class_name} ${fmt(s.session_date)} : avant le début du S2 (${fmt(first)}).`});
       if(ex.has(s.session_date))issues.push({level:'erreur',text:`${s.class_name} ${fmt(s.session_date)} : date exclue (${ex.get(s.session_date)}).`});
       if(!byClass.has(s.class_name))byClass.set(s.class_name,[]);
       byClass.get(s.class_name).push(s);
@@ -208,5 +208,5 @@
     return {total:keep.length,byClass:agg(r=>r.class_name),byGroup:agg(r=>r.group),byStudent:agg(r=>r.student),byDate:agg(r=>r.date)};
   }
 
-  return {S2_MIN_DATE,DAY_LABEL,addDays,weekdayOf,fmt,manipulationFor,excludedMap,generatePlan,checkPlan,balanceGroups,classCounts,stationsFromS1,attendanceStats};
+  return {S2_MIN_DATE,S2_START,DAY_LABEL,addDays,weekdayOf,fmt,manipulationFor,excludedMap,generatePlan,checkPlan,balanceGroups,classCounts,stationsFromS1,attendanceStats};
 });

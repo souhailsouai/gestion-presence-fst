@@ -6,7 +6,7 @@
   'use strict';
   if(root.V44S2Appel)return;
   const DEFAULT_SPACE='00000000-0000-4000-8000-000000000001';
-  const S2_START='2027-01-11';
+  const S2_START='2026-12-12'; // le début réel du S2 se choisit dans Semestre 2 → Paramètres
   const pad=n=>String(n).padStart(2,'0');
   const today=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;};
   const fmtDate=iso=>{const [y,m,d]=String(iso).split('-');return `${d}/${m}/${y}`;};

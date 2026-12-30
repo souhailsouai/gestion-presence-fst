@@ -44,7 +44,7 @@ test('Le site construit : plus de texte du S1 hors des archives',()=>{
   const html=fs.readFileSync(W('index.html'),'utf8'),v33=fs.readFileSync(W('v33-semestres.js'),'utf8'),css=fs.readFileSync(path.join(__dirname,'..','..','shared','fst-utm-theme.css'),'utf8');
   assert.ok(html.includes('v59-mode-s2.js')&&html.includes('V59S2.renderTeachers()')&&html.includes('V59S2.renderTimetable()'));
   assert.ok(!/omme au S1/.test(v33),'« comme au S1 » retiré');
-  assert.ok(v33.includes("to:'2027-04-30'")&&!v33.includes('2027-07-31'));
+  assert.ok(v33.includes("settings?.end_date||'2027-04-30'")&&!v33.includes('2027-07-31'));
   assert.ok(css.includes('body[data-s1-hidden="1"] #v21-intervenants-config{display:none!important}'));
   assert.equal((html.match(/effective_from:V17_ACADEMIC_START/g)||[]).length,0,'un changement de groupe au S2 ne réécrit pas le S1');
 });

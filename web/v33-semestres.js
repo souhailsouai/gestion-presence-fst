@@ -43,7 +43,7 @@
     root.dispatchEvent(new CustomEvent('v33:semester',{detail:{semester:state.sem}}));
     if(isActive())render();
   }
-  root.V33Semester={get:()=>state.sem,set:setSemester,range(s){return (s||state.sem)==='S2'?{from:C().S2_MIN_DATE,to:'2027-04-30'}:{from:S1_FROM,to:S1_TO};}};
+  root.V33Semester={get:()=>state.sem,set:setSemester,range(s){return (s||state.sem)==='S2'?{from:C().S2_MIN_DATE,to:state.data?.settings?.end_date||'2027-04-30'}:{from:S1_FROM,to:S1_TO};}};
   function mountSwitch(){
     if(document.getElementById('v33-sem-switch'))return;
     const host=document.querySelector('#fst-topbar .fst-heading')||document.getElementById('fst-topbar');if(!host)return;
@@ -325,9 +325,7 @@
     try{
       await q(client().from('v33_s2_class_slots').update({mode,updated_at:new Date().toISOString()}).eq('space_id',state.space).eq('pair_key',key).select('class_name'));
       audit('class_slots',{pair:key,mode});
-      if(d.sessions.length){const r=await q(client().rpc('v37_s2_auto_replan',{p_from:d.settings.start_date,p_reason:'partage '+key+' : '+mode,p_force:false,p_space:state.space}));
-        await load(true);toast(`Partage enregistré — ${r?.inserted??''} séance(s) replanifiée(s)`);}
-      else{await load(true);toast('Partage enregistré');}
+      await replanned();if(!state.data.sessions.length)toast('Partage enregistré');
     }catch(err){toast('Échec : '+err.message,'err');}finally{state.busy--;}
     renderView();
   }
@@ -836,17 +834,30 @@
     return true;
   }
 
+  /* La base recalcule le planning (V61) : on le relit et on dit ce qui a changé. */
+  async function replanned(){
+    await load(true);await render();const d=state.data;if(!d.sessions.length)return;
+    const kept=s=>s.locked||s.slots.some(g=>g.attendance_session_id),old=d.sessions.filter(s=>s.session_date<d.settings.start_date&&!kept(s));
+    if(old.length){toast('Paramètres enregistrés, mais le planning n\'a pas été recalculé. Utilisez « Regénérer » (onglet Planning).','err');return;}
+    const short=d.slots.filter(c=>c.active!==false).map(c=>({c:c.class_name,n:d.sessions.filter(s=>s.class_name===c.class_name).length,k:(d.rotations[c.class_name]||{}).sessions||0})).filter(x=>x.n<x.k);
+    const first=d.sessions.reduce((a,s)=>s.session_date<a?s.session_date:a,'9999');
+    setTimeout(()=>short.length?toast(`Planning recalculé, mais il manque des séances avant la fin du S2 : ${short.map(x=>`${x.c} ${x.n}/${x.k}`).join(', ')}`,'err'):toast(`Planning à jour — première séance le ${C().fmt(first)}`),900);
+  }
+
   /* ----- Paramètres ----- */
   function viewSettings(v,d){
     const s=d.settings;
-    v.innerHTML=`<section class="v33-card"><h4 class="v33-h">Semestre</h4><form id="v33-sform" class="v33-form"><label>Début du S2<input type="date" name="start" min="2027-01-11" value="${s.start_date}" required></label><label>Fin (facultatif)<input type="date" name="end" value="${s.end_date||''}"></label><label>Groupes (par défaut)<input type="number" name="g" min="1" max="12" value="${s.group_count}"></label><label>Manipulations (par défaut)<input type="number" name="m" min="1" max="20" value="${s.manip_count}"></label><button class="btn btn-primary v33-btn">Enregistrer</button></form></section>
+    v.innerHTML=`<section class="v33-card"><h4 class="v33-h">Semestre</h4><form id="v33-sform" class="v33-form"><label>Début du S2<input type="date" name="start" min="${C().S2_MIN_DATE}" value="${s.start_date}" required></label><label>Fin (facultatif)<input type="date" name="end" value="${s.end_date||''}"></label><label>Groupes (par défaut)<input type="number" name="g" min="1" max="12" value="${s.group_count}"></label><label>Manipulations (par défaut)<input type="number" name="m" min="1" max="20" value="${s.manip_count}"></label><button class="btn btn-primary v33-btn">Enregistrer</button></form><p class="v33-muted"><i class="fas fa-rotate"></i> Changer le début, la fin ou la 1re séance d'une classe recalcule tout de suite le planning (sauvegarde faite avant ; séances verrouillées ou déjà ouvertes conservées).</p></section>
       <section class="v33-card"><h4 class="v33-h">Créneaux des classes</h4><p class="v33-muted">Deux classes d'une même paire partagent le jour et les enseignants : « alternance » = une semaine chacune ; « bloc » = toutes les séances de la première puis de la seconde.</p>
-      <div class="v33-slots">${d.slots.map(c=>`<div class="v33-slot" data-c="${c.class_name}"><b>${c.class_name}</b><label>Jour<select name="w">${[1,2,3,4,5,6].map(w=>`<option value="${w}" ${w===c.weekday?'selected':''}>${C().DAY_LABEL[w]}</option>`).join('')}</select></label><label>Début<input type="time" name="st" value="${c.start_time.slice(0,5)}"></label><label>Fin<input type="time" name="et" value="${c.end_time.slice(0,5)}"></label><label>Paire<input name="p" value="${esc(c.pair_key)}"></label><label>Ordre<input type="number" name="o" min="1" max="9" value="${c.pair_order}"></label><label>Mode<select name="mo"><option value="alternance" ${c.mode==='alternance'?'selected':''}>alternance</option><option value="bloc" ${c.mode==='bloc'?'selected':''}>bloc</option></select></label><label title="Nombre de groupes de la classe">Groupes<input type="number" name="gc" min="1" max="12" value="${gcOf(d,c.class_name)}"></label><label title="Séances par étudiant (vide = autant que de manipulations)">Séances<input type="number" name="sc" min="1" max="30" value="${c.session_count||''}" placeholder="${(d.rotations[c.class_name]||{}).sessions||'auto'}"></label><label title="Ordre dans lequel les groupes passent sur les manipulations">Déroulement<select name="rot">${ROT_MODELS.map(([k,l])=>`<option value="${k}" ${k===(c.rotation||'rotation')?'selected':''}>${l}</option>`).join('')}</select></label><label title="Première séance de la classe (vide = début du S2)">1re séance<input type="date" name="fd" min="2027-01-11" value="${c.first_date||''}"></label><label class="v33-check"><input type="checkbox" name="a" ${c.active?'checked':''}> active</label></div>`).join('')}</div>
+      <div class="v33-slots">${d.slots.map(c=>`<div class="v33-slot" data-c="${c.class_name}"><b>${c.class_name}</b><label>Jour<select name="w">${[1,2,3,4,5,6].map(w=>`<option value="${w}" ${w===c.weekday?'selected':''}>${C().DAY_LABEL[w]}</option>`).join('')}</select></label><label>Début<input type="time" name="st" value="${c.start_time.slice(0,5)}"></label><label>Fin<input type="time" name="et" value="${c.end_time.slice(0,5)}"></label><label>Paire<input name="p" value="${esc(c.pair_key)}"></label><label>Ordre<input type="number" name="o" min="1" max="9" value="${c.pair_order}"></label><label>Mode<select name="mo"><option value="alternance" ${c.mode==='alternance'?'selected':''}>alternance</option><option value="bloc" ${c.mode==='bloc'?'selected':''}>bloc</option></select></label><label title="Nombre de groupes de la classe">Groupes<input type="number" name="gc" min="1" max="12" value="${gcOf(d,c.class_name)}"></label><label title="Séances par étudiant (vide = autant que de manipulations)">Séances<input type="number" name="sc" min="1" max="30" value="${c.session_count||''}" placeholder="${(d.rotations[c.class_name]||{}).sessions||'auto'}"></label><label title="Ordre dans lequel les groupes passent sur les manipulations">Déroulement<select name="rot">${ROT_MODELS.map(([k,l])=>`<option value="${k}" ${k===(c.rotation||'rotation')?'selected':''}>${l}</option>`).join('')}</select></label><label title="Première séance de la classe (vide = début du S2)">1re séance<input type="date" name="fd" min="${s.start_date}" value="${c.first_date||''}"></label><label class="v33-check"><input type="checkbox" name="a" ${c.active?'checked':''}> active</label></div>`).join('')}</div>
       <div class="v33-row"><button type="button" class="btn btn-primary v33-btn" data-slots>Enregistrer les créneaux</button></div></section>
       ${gridCard(d)}`;
-    v.onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const start=f.get('start');if(start<'2027-01-11'){toast('Le S2 ne peut pas commencer avant le 11/01/2027','err');return;}
-      const patch={start_date:start,end_date:f.get('end')||null,group_count:Number(f.get('g')),manip_count:Number(f.get('m')),updated_at:new Date().toISOString()};
-      mutate('Paramètres enregistrés',()=>Object.assign(d.settings,patch),async()=>{await q(client().from('v33_s2_settings').update(patch).eq('space_id',state.space).select('id'));audit('settings',patch);});};
+    v.onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const start=f.get('start');const end=f.get('end')||null;
+      if(start<C().S2_MIN_DATE){toast('Le S2 commence après le S1 : au plus tôt le '+C().fmt(C().S2_MIN_DATE),'err');return;}
+      if(end&&end<=start){toast('La fin du S2 précède son début','err');return;}
+      if(d.sessions.length&&(start!==s.start_date||end!==(s.end_date||null))&&!confirm(`Le S2 ira du ${C().fmt(start)}${end?' au '+C().fmt(end):''}.\n\nLe planning sera recalculé tout de suite (sauvegarde faite avant). Continuer ?`))return;
+      const patch={start_date:start,end_date:end,group_count:Number(f.get('g')),manip_count:Number(f.get('m')),updated_at:new Date().toISOString()};
+      mutate('Paramètres enregistrés',()=>Object.assign(d.settings,patch),async()=>{await q(client().from('v33_s2_settings').update(patch).eq('space_id',state.space).select('space_id'));audit('settings',patch);await replanned();});};
     v.onchange=e=>{if(e.target.closest('[data-gcell]'))markGrid(v,d);};
     v.onclick=e=>{if(gridClick(e,v,d))return;if(!e.target.closest('[data-slots]'))return;
       const rows=[...v.querySelectorAll('.v33-slot')].map(tr=>({class_name:tr.dataset.c,weekday:Number(tr.querySelector('[name=w]').value),start_time:tr.querySelector('[name=st]').value,end_time:tr.querySelector('[name=et]').value,pair_key:tr.querySelector('[name=p]').value.trim()||tr.dataset.c,pair_order:Number(tr.querySelector('[name=o]').value)||1,mode:tr.querySelector('[name=mo]').value,group_count:Math.min(12,Math.max(1,Number(tr.querySelector('[name=gc]').value)||gcOf(d,tr.dataset.c))),session_count:Number(tr.querySelector('[name=sc]').value)||null,rotation:tr.querySelector('[name=rot]').value,first_date:tr.querySelector('[name=fd]').value||null,active:tr.querySelector('[name=a]').checked,updated_at:new Date().toISOString()}));
@@ -867,7 +878,7 @@
         for(const r of rows){const o=d.slots.find(x=>x.class_name===r.class_name);if(!o)continue;
           const os=String(o.start_time).slice(0,5),oe=String(o.end_time).slice(0,5);if(os===r.start_time&&oe===r.end_time)continue;
           (d.sessions||[]).forEach(x=>{if(x.class_name===r.class_name&&x.session_date>=today&&String(x.start_time).slice(0,5)===os&&String(x.end_time).slice(0,5)===oe){x.start_time=r.start_time+':00';x.end_time=r.end_time+':00';}});}
-        d.slots=rows.map(r=>Object.assign({},r,{start_time:r.start_time+':00',end_time:r.end_time+':00'}));},async()=>{await q(client().from('v33_s2_class_slots').upsert(rows.map(r=>Object.assign({space_id:state.space},r)),{onConflict:'class_name'}).select('class_name'));audit('class_slots',{});await load(true);renderView();});};
+        d.slots=rows.map(r=>Object.assign({},r,{start_time:r.start_time+':00',end_time:r.end_time+':00'}));},async()=>{await q(client().from('v33_s2_class_slots').upsert(rows.map(r=>Object.assign({space_id:state.space},r)),{onConflict:'class_name'}).select('class_name'));audit('class_slots',{});await replanned();});};
   }
 
   /* ----- Espaces (super administrateur) ----- */

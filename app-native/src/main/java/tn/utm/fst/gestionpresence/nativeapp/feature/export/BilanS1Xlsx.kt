@@ -30,7 +30,7 @@ object BilanS1Xlsx {
 
     /** [sem] = "S1" (défaut) ou "S2" : même bilan, seule la période change (V48). */
     fun build(context: Context, data: RepositoryData, sem: String = "S1"): File? {
-        val (from, to) = if (sem == "S2") "2027-01-11" to "2027-04-30" else S1_START to S1_END
+        val (from, to) = if (sem == "S2") "2026-12-12" to "2027-08-31" else S1_START to S1_END
         val classes = data.classes.filter { Regex("^(MPI1|PC1)-[A-Z]").containsMatchIn(it.name) }
         val classById = classes.associateBy { it.id }
         val sessions = data.sessions.filter { it.sessionDate in from..to && it.classId in classById }.associateBy { it.id }

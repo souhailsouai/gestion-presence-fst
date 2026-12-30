@@ -99,3 +99,8 @@ accès refusé à tous les utilisateurs de l'API ; seules les fonctions serveur 
 - `v44_s2_start_slot` : à la première ouverture d'un appel S2 d'une classe, tous ses groupes S2 rejoignent leur liste (avant : seulement le groupe ouvert). L'historique des groupes du S1 est conservé.
 - Déclencheurs `v60_student_group_sync` / `v60_student_group_insert` : changer un étudiant de groupe, ou en ajouter un, met aussi à jour son groupe S2.
 - Essais annulés (rollback) : MPI1-A le 11/01/2027 : aucun étudiant hors de son groupe ; ajout et changement de groupe suivis ; G6 ignoré. Vérifié après : 0 séance S2, 233 membres, inchangés.
+
+## 2026-12-30 — V61 : début du S2 libre, recalcul automatique (accord du coordinateur)
+- Le début du S2 peut être toute date à partir du 12/12/2026. Changer le début, la fin ou les créneaux recalcule le planning (déclencheurs `v61_settings_changed`, `v61_slots_changed`). Une séance dont l'appel est ouvert est conservée.
+- Données : planning MPI1 · PC1 recalculé à partir du 15/01/2027 (30 séances remplacées par 30, 5 par classe, aucune sur une date exclue, aucun appel S2 ouvert). Ancien planning gardé dans la version `a4620921-180c-4511-8871-0dd5d17b924c`.
+- Retour arrière : Semestre 2 → Historique → restaurer cette version.

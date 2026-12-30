@@ -94,7 +94,9 @@ data class S2Snapshot(
     /** Déroulement de chaque classe (V56). */
     val rotations: Map<String, Rotation> = emptyMap(),
     /** Intervenants par jour (V59) : (jour, enseignant), même sans manipulation. */
-    val dayTeachers: Set<Pair<Int, String>> = emptySet()
+    val dayTeachers: Set<Pair<Int, String>> = emptySet(),
+    /** (classe, date) de chaque séance planifiée. */
+    val sessionDates: List<Pair<String, String>> = emptyList()
 )
 
 /** Groupes (= manipulations) d'une classe : son réglage (4, 5 ou 6), sinon celui de l'espace. */
@@ -102,7 +104,9 @@ fun S2Snapshot.groupsOf(cls: String): Int = rotations[cls]?.groups ?: slots.firs
 
 val DAY_LABEL = mapOf(1 to "Lundi", 2 to "Mardi", 3 to "Mercredi", 4 to "Jeudi", 5 to "Vendredi", 6 to "Samedi")
 val KIND_LABEL = linkedMapOf("vacances" to "Vacances", "ferie" to "Jour férié", "ds" to "DS", "examen" to "Examen", "autre" to "Autre")
-const val S2_MIN = "2027-01-11"
+/** Première date possible (après le S1) ; le début réel se choisit dans les paramètres. */
+const val S2_MIN = "2026-12-12"
+const val S2_DEFAULT_START = "2027-01-11"
 
 private fun JsonObject?.orEmptyRotations(): Map<String, Rotation> = this?.mapNotNull { (cls, v) ->
     val o = v as? JsonObject ?: return@mapNotNull null
@@ -146,7 +150,7 @@ class S2Admin(private val repository: PresenceRepository) {
             val versions = async { api.rows(session, "v33_s2_versions", "id,label,created_at", sp, order = "created_at.desc") }
             val teachers = async { api.rows(session, "profiles", "id,full_name,role,deleted_at", mapOf("deleted_at" to "is.null"), "full_name") }
             val spaceMembers = async { runCatching { api.rows(session, "space_members", "profile_id", sp, "profile_id") }.getOrDefault(emptyList()).mapNotNull { it.s("profile_id") }.toSet() }
-            val sessions = async { api.rows(session, "v33_s2_sessions", "id", sp, order = "id") }
+            val sessions = async { api.rows(session, "v33_s2_sessions", "id,class_name,session_date", sp, order = "id") }
             val members = async { api.rows(session, "v33_s2_group_members", filters = sp, order = "student_id") }
             val students = async { api.rows(session, "students", "id,last_name,first_name", mapOf("deleted_at" to "is.null"), "id") }
             val spaceClasses = async { if (isDefault) emptyList() else api.rows(session, "classes", "id,name", sp + ("deleted_at" to "is.null"), "name").map { SpaceClass(it.s("id")!!, it.s("name")!!) } }
@@ -160,7 +164,7 @@ class S2Admin(private val repository: PresenceRepository) {
             val baseIds = allClasses.associate { it.name to it.id }
             val groupOf = allClasses.mapNotNull { c -> Regex("^(.*)-G\\d+$").find(c.name)?.groupValues?.get(1)?.let { baseIds[it] }?.let { c.id to it } }.toMap()
             S2Snapshot(
-                settings = S2Settings(st?.s("start_date") ?: S2_MIN, st?.s("end_date"), st?.i("group_count") ?: 5, st?.i("manip_count") ?: 5),
+                settings = S2Settings(st?.s("start_date") ?: S2_DEFAULT_START, st?.s("end_date"), st?.i("group_count") ?: 5, st?.i("manip_count") ?: 5),
                 slots = slots.await().map { ClassSlot(it.s("class_name")!!, it.i("weekday") ?: 1, it.s("start_time")!!.take(5), it.s("end_time")!!.take(5), it.s("pair_key") ?: "", it.i("pair_order") ?: 1, it.s("mode") ?: "alternance", it.b("active") ?: true, it.i("group_count"), it.i("session_count"), it.s("rotation") ?: "rotation", it.s("first_date")) }
                     .sortedWith(compareBy({ it.weekday }, { it.pairOrder }, { it.className })),
                 excluded = excluded.await().map { Excluded(it.s("id")!!, it.s("starts_on")!!, it.s("ends_on")!!, it.s("label") ?: "", it.s("kind") ?: "autre", it.s("source") ?: "manuel", it.b("validated") ?: false) },
@@ -171,6 +175,7 @@ class S2Admin(private val repository: PresenceRepository) {
                 versions = versions.await().map { Version(it.s("id")!!, it.s("label") ?: "", it.s("created_at") ?: "") },
                 teachers = teachers.await().let { all -> val ids = spaceMembers.await(); if (isDefault || ids.isEmpty()) all else all.filter { it.s("id") in ids } }.map { Teacher(it.s("id")!!, it.s("full_name") ?: "—") },
                 sessionCount = sessions.await().size,
+                sessionDates = sessions.await().map { it.s("class_name").orEmpty() to it.s("session_date").orEmpty() },
                 members = run {
                     val names = students.await().associate { it.s("id")!! to "${it.s("last_name").orEmpty()} ${it.s("first_name").orEmpty()}".trim() }
                     members.await().map { Member(it.s("student_id")!!, names[it.s("student_id")] ?: "?", it.s("class_name") ?: "", it.i("group_no") ?: 1, it.s("s1_class_id"), it.s("status") ?: "actif", it.s("reason"), it.b("locked") ?: false) }
@@ -301,7 +306,7 @@ class S2Admin(private val repository: PresenceRepository) {
     /** Paramètres complets du S2 (début, fin, nombre de groupes et de manipulations), mêmes contrôles que le site. */
     suspend fun saveSettingsFull(start: String, endDate: String?, groups: Int, manips: Int) = repository.online { api, session ->
         LocalDate.parse(start); endDate?.let { LocalDate.parse(it) }
-        require(start >= "2027-01-11") { "Le S2 ne peut pas commencer avant le 11/01/2027." }
+        require(start >= S2_MIN) { "Le S2 commence après le S1 : au plus tôt le ${fmt(S2_MIN)}." }
         require(endDate == null || endDate > start) { "La fin du S2 précède son début." }
         require(groups in 1..12 && manips in 1..20) { "Groupes : 1 à 12 ; manipulations : 1 à 20." }
         api.patchRows(session, "v33_s2_settings", sp, buildJsonObject {
@@ -533,7 +538,7 @@ class S2Admin(private val repository: PresenceRepository) {
     }
 
     suspend fun moveSession(sessionId: String, from: String, to: String) = repository.online { api, session ->
-        LocalDate.parse(to); require(to >= S2_MIN) { "Le S2 commence le 11/01/2027." }
+        LocalDate.parse(to); require(to >= S2_MIN) { "Cette date est au S1." }
         api.patchRows(session, "v33_s2_sessions", mapOf("id" to "eq.$sessionId"), buildJsonObject { put("session_date", to); put("locked", true) })
         audit(api, session, "move", buildJsonObject { put("session", sessionId); put("from", from); put("to", to); put("source", "android") })
     }

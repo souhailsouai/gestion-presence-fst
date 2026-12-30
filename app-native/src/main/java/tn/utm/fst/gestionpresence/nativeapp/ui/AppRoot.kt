@@ -177,7 +177,8 @@ import tn.utm.fst.gestionpresence.nativeapp.ui.theme.UphfTheme
 /*  Outils                                                              */
 /* ------------------------------------------------------------------ */
 
-private const val S2_START = "2027-01-11"
+/** Limite entre les deux semestres ; le début réel du S2 est réglable (Gestion du S2 → Générer & PDF). */
+private const val S2_START = "2026-12-12"
 /** LPC3 : dernière séance de TP le 26/11/2026, examen le 10/12/2026, pas de LPC3 au S2. */
 private const val LPC3_EXAM = "2026-12-10"
 private val FR = Locale.FRENCH
