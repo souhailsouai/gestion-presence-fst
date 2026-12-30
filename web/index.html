@@ -2010,6 +2010,48 @@ body,#app-container,.content,#fst-main,#fst-main.content{background:var(--o-bg)!
 #fst-topbar #fst-sidebar-toggle,#fst-topbar #fst-sidebar-toggle .fst-icon{color:#fff!important;background:transparent!important}
 #fst-topbar .current-user-pill{background:rgba(255,255,255,.12)!important;color:#fff!important;border-color:rgba(255,255,255,.25)!important}
 #fst-topbar #fst-mobile-brand,#fst-topbar #fst-mobile-brand *:not(img){color:#fff!important}
+/* V59 — S2 partout : la configuration des intervenants du S1 n'apparaît que dans les archives. */
+body[data-s1-hidden="1"] #v21-intervenants-config{display:none!important}
+.v59-config{padding:18px;margin-top:26px}
+.v33-view .v59-config{margin-top:16px}
+.v59-h{margin:0 0 6px}
+.v59-p{color:var(--u-muted,#5d6b7a);margin:0 0 12px}
+.v59-counts{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.v59-count{padding:6px 12px;border-radius:999px;background:var(--u-teal-soft,#e6f1f3);color:var(--u-title,#1f3550);font-size:.9rem}
+.v59-status{margin:0 0 12px;padding:8px 12px;border-radius:12px;font-size:.92rem;color:var(--u-title,#1f3550);background:#eef2f6}
+.v59-status:empty{display:none}
+.v59-status.ok{background:#e6f4ea}.v59-status.warn{background:#fff4e0}.v59-status.err{background:#fdeaea}
+.v59-cell{display:flex;align-items:center;gap:8px;min-width:150px}
+.v59-cell input{width:20px;height:20px;flex:none;accent-color:var(--u-teal,#1f6f8b)}
+.v59-cell select{flex:1;min-width:110px;max-width:220px;padding:6px 8px;border-radius:10px;border:1px solid #cfd8e3;background:#fff;color:inherit}
+.v59-cell select:disabled{opacity:.35}
+.v59-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.v59-off{color:var(--u-muted,#6b7787)}
+.v59-day.on{font-weight:700}
+.v59-chip{display:inline-block;margin:2px 4px 2px 0;padding:5px 11px;border-radius:999px;background:#fff4e0;color:#5b4320;font-size:.88rem}
+.v59-chip.set{background:var(--u-teal-soft,#e6f1f3);color:var(--u-title,#1f3550)}
+.v59-days{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-bottom:18px}
+.v59-daycard{padding:16px}.v59-daycard h3{margin:0}.v59-daycard p{margin:2px 0 8px;color:var(--u-muted,#5d6b7a)}
+.v59-daycard ul{list-style:none;margin:0;padding:0}
+.v59-daycard li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid rgba(15,40,70,.08)}
+.v59-daycard li b{font-weight:600;color:var(--u-muted,#5d6b7a);white-space:nowrap}
+/* L'ancien tableau du S1 (séances de session_plans) laisse la place à « Mon emploi du temps » du S2. */
+body[data-s1-hidden="1"] #v59-emploi~#emploi-content,body[data-s1-hidden="1"] #emploi .v22-sort-bar{display:none}
+.v59-config .v59-cell select{width:auto!important;flex:1 1 90px;min-width:90px;max-width:170px!important;text-overflow:ellipsis}
+#admin-timetable-table td:last-child{white-space:normal;min-width:220px}
+body[data-s1-hidden="1"] .fst-nav-group:has(>[data-tab="presence-lpc3"]):not(:has(>[data-tab]:not([data-tab="presence-lpc3"]))){display:none!important}
+@media(max-width:768px){
+  .v59-config{padding:14px}
+  .v59-config .v59-table thead{display:none}
+  .v59-config .table-responsive{overflow:visible}
+  #app-container .v59-config .v59-table,#app-container .v59-config .v59-table :is(tbody,tr,td){display:block;width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box}
+  .v59-table tr{padding:10px 0;border-bottom:1px solid rgba(15,40,70,.12)}
+  .v59-table td{border:0!important;padding:4px 10px!important}
+  #app-container .v59-config .v59-table td[data-label]{display:flex;align-items:center;gap:10px;white-space:normal}
+  .v59-config .v59-table td[data-label="Intervenant"]::before{display:none}
+  .v59-table td[data-label]::before{content:attr(data-label);flex:0 0 74px;font-size:.9rem;color:var(--u-muted,#5d6b7a)}
+  .v59-config .v59-cell{flex:1;min-width:0}.v59-config .v59-cell select{max-width:none!important}
+}
 
 </style>
 </head>
@@ -3451,6 +3493,7 @@ body,#app-container,.content,#fst-main,#fst-main.content{background:var(--o-bg)!
             await renderAdminTimetable(adminProfilesCache);
         }
         async function renderAdminTimetable(profiles){
+            if(window.V59S2?.active())return window.V59S2.renderTimetable();
             const {data:classes,error}=await supabaseClient.from('classes').select('*').not('day','is',null).is('deleted_at',null).order('start_time');
             const tbody=document.querySelector('#admin-timetable-table tbody'); tbody.innerHTML='';
             if(error||!classes?.length){tbody.innerHTML='<tr><td colspan="6" style="text-align:center;color:#6c757d;">Aucun groupe planifié.</td></tr>';return;}
@@ -6293,13 +6336,13 @@ window.v17EditStudent=function(id){
   modal.querySelector('#v17-edit-id').value=st.id;modal.querySelector('#v17-edit-old-class').value=st.classId||'';
   modal.querySelector('#v17-edit-lastname').value=st.lastname||'';modal.querySelector('#v17-edit-firstname').value=st.firstname||'';modal.querySelector('#v17-edit-email').value=st.email||'';
   const select=modal.querySelector('#v17-edit-class');select.innerHTML=sortedClassesV17().map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');select.value=st.classId||'';
-  modal.querySelector('#v17-edit-effective').value=V17_ACADEMIC_START;modal.classList.add('show');return true;
+  modal.querySelector('#v17-edit-effective').value=(window.V59S2?.editDate()||V17_ACADEMIC_START);modal.classList.add('show');return true;
 };
 
 async function saveStudentEditV17(){
   if(!isAdminMode())return showAlert('Accès Admin requis.','danger');
   const modal=ensureStudentModal(),id=modal.querySelector('#v17-edit-id').value,oldClassId=modal.querySelector('#v17-edit-old-class').value;
-  const lastname=modal.querySelector('#v17-edit-lastname').value.trim(),firstname=modal.querySelector('#v17-edit-firstname').value.trim(),email=modal.querySelector('#v17-edit-email').value.trim(),classId=modal.querySelector('#v17-edit-class').value,effective=modal.querySelector('#v17-edit-effective').value||V17_ACADEMIC_START;
+  const lastname=modal.querySelector('#v17-edit-lastname').value.trim(),firstname=modal.querySelector('#v17-edit-firstname').value.trim(),email=modal.querySelector('#v17-edit-email').value.trim(),classId=modal.querySelector('#v17-edit-class').value,effective=modal.querySelector('#v17-edit-effective').value||window.V59S2?.editDate()||V17_ACADEMIC_START;
   if(!lastname||!firstname||!classId)return showAlert('Nom, prénom et classe/groupe sont obligatoires.','danger');
   const target=classByIdV17(classId);if(!target)return showAlert('Classe/groupe introuvable.','danger');
   const old=(data.students||[]).find(x=>String(x.id)===String(id));if(!old)return showAlert('Étudiant introuvable.','danger');
@@ -6438,7 +6481,7 @@ window.v30AssignStudent=async function(id){
   const select=modal.querySelector('#v30-assign-class');
   select.innerHTML=allowed.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
   if(allowed.some(c=>String(c.id)===String(st.classId)))select.value=String(st.classId);
-  modal.querySelector('#v30-assign-effective').value=V17_ACADEMIC_START;
+  modal.querySelector('#v30-assign-effective').value=(window.V59S2?.editDate()||V17_ACADEMIC_START);
   modal.classList.add('show');
   return true;
 };
@@ -6447,7 +6490,7 @@ window.v30SaveStudentAssignment=async function(){
   const modal=ensureV30AssignModal();
   const id=modal.querySelector('#v30-assign-student-id').value;
   const classId=modal.querySelector('#v30-assign-class').value;
-  const effective=modal.querySelector('#v30-assign-effective').value||V17_ACADEMIC_START;
+  const effective=modal.querySelector('#v30-assign-effective').value||window.V59S2?.editDate()||V17_ACADEMIC_START;
   if(!id||!classId)return showAlert('Sélectionnez un groupe cible.','danger');
 
   const saveBtn=modal.querySelector('#v30-assign-save');
@@ -6487,7 +6530,7 @@ window.addStudent=async function(){
   const {data:inserted,error}=await supabaseClient.from('students').insert({id,teacher_id:currentTeacher.id,class_id:classId,last_name:lastname,first_name:firstname,email:email||null}).select('id');
   if(error||inserted?.length!==1)return showAlert('Ajout impossible : '+(error?.message||'écriture refusée'),'danger');
 
-  const {data:membership,error:merr}=await supabaseClient.rpc('v16_set_student_group',{p_student_id:id,p_class_id:classId,p_group_no:classGroupV17(cls),p_effective_from:V17_ACADEMIC_START});
+  const {data:membership,error:merr}=await supabaseClient.rpc('v16_set_student_group',{p_student_id:id,p_class_id:classId,p_group_no:classGroupV17(cls),p_effective_from:(window.V59S2?.startDate()||V17_ACADEMIC_START)});
   if(merr||membership?.ok===false){
     return showAlert('Étudiant ajouté, mais l’affectation du groupe n’a pas pu être finalisée : '+(merr?.message||membership?.message||membership?.code||'erreur'),'warning');
   }
@@ -6524,7 +6567,7 @@ async function importRowsV17(rows){
   if(!payload.length){showAlert(`Aucun nouvel étudiant à importer. Doublons ignorés : ${skipped}; lignes invalides : ${invalid}.`,'warning');return false;}
   const inserted=[];
   for(let i=0;i<payload.length;i+=50){const chunk=payload.slice(i,i+50);const {data:created,error}=await supabaseClient.from('students').insert(chunk).select('id,class_id,last_name,first_name');if(error){if(inserted.length)await supabaseClient.from('students').delete().in('id',inserted.map(x=>x.id));return showAlert('Import impossible : '+error.message,'danger');}inserted.push(...(created||[]));}
-  const memberships=inserted.map(st=>{const cls=classByIdV17(st.class_id);return{student_id:st.id,class_id:st.class_id,group_no:classGroupV17(cls),effective_from:V17_ACADEMIC_START,effective_to:null,active:true,changed_by:currentTeacher.id};});
+  const memberships=inserted.map(st=>{const cls=classByIdV17(st.class_id);return{student_id:st.id,class_id:st.class_id,group_no:classGroupV17(cls),effective_from:(window.V59S2?.startDate()||V17_ACADEMIC_START),effective_to:null,active:true,changed_by:currentTeacher.id};});
   if(memberships.length){const {error:merr}=await supabaseClient.from('v16_student_group_memberships').insert(memberships);if(merr){await supabaseClient.from('students').delete().in('id',inserted.map(x=>x.id));return showAlert('Import annulé : groupes impossibles à enregistrer : '+merr.message,'danger');}}
   await window.FSTOnlineRuntime?.refreshAuthoritativeState();await window.v17RenderStudents();showAlert(`Import Excel terminé : ${inserted.length} étudiant(s) ajouté(s), ${skipped} doublon(s) ignoré(s), ${invalid} ligne(s) invalide(s).`,'success');return true;
 }
@@ -6808,7 +6851,7 @@ window.switchTab=function(tabName){
   if(tabName==='planning-v16')setTimeout(()=>{const t=teacher();if(window.V16ActiveRole?.configure)window.V16ActiveRole.configure({isAdmin:Boolean(t?.isAdmin),initialRole:adminMode()?'admin':'teacher'});void window.V16PlanningUI?.init?.({supabaseClient,currentTeacher:t});},0);
   return true;
 };
-window.openV17Planning=function(){return window.switchTab('planning-v16');};
+window.openV17Planning=function(){return window.switchTab(window.V59S2?.active()?'semestres':'planning-v16');};
 
 function install(){ensureTeachersSection();ensureMobileTeachersButton();ensureGenerationButton();if(document.getElementById('etudiants')?.classList.contains('active'))void window.v17RenderStudents?.();if(document.getElementById('presence')?.classList.contains('active'))void window.v17LoadOfficialSessionChoices();}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install);else install();
@@ -8152,6 +8195,7 @@ async function fetchAuthoritativeSnapshot(){
     id:text(p.id),manipulation:p.manipulation||'',room:p.room||ROOMS[p.manipulation]||'',
     classId:text(p.class_id),teacherId:text(p.teacher_id),date:p.plan_date
   };
+  await root.V59S2?.addPlanMeta(meta);
   state.snapshot=snapshot;state.planMeta=meta;return{snapshot,planMeta:meta};
 }
 function planMetaFromRuntime(){const out={};const api=root.V22PlanMeta;if(api?.state?.bySessionId instanceof Map)for(const[k,v]of api.state.bySessionId.entries())out[text(k)]=v;return out;}
@@ -8189,7 +8233,7 @@ function summaryTable(rows,label){if(!rows.length)return'<div class="v22-empty">
 function dashboardMarkup(src,filters,user,m){
   const opt=selectOptions(src,user,filters.teacherId),teachers=user.adminMode?`<div class="form-group"><label>Intervenant</label><select id="v22-dash-teacher" class="form-control">${optionList(opt.teacherIds,x=>x,x=>teacherName(x),filters.teacherId,'Tous les intervenants')}</select></div>`:'';
   const classes=optionList(opt.classes,x=>x.id,x=>x.name,filters.classId,'Toutes les classes / groupes');
-  return`<div class="v22-analytics-toolbar">${teachers}<div class="form-group"><label>Classe / groupe</label><select id="v22-dash-class" class="form-control">${classes}</select></div><div class="form-group"><label>Manipulation</label><select id="v22-dash-manip" class="form-control"><option value="">Toutes</option>${[1,2,3,4,5,6].map(n=>`<option value="M${n}"${filters.manipulation===`M${n}`?' selected':''}>M${n}</option>`).join('')}</select></div><div class="form-group"><label>Période</label><select id="v22-dash-period" class="form-control"><option value="all"${filters.period==='all'?' selected':''}>Toute l'année</option><option value="week"${filters.period==='week'?' selected':''}>7 derniers jours</option><option value="month"${filters.period==='month'?' selected':''}>30 derniers jours</option></select></div><div class="v22-analytics-actions"><button class="btn btn-info" id="v22-dash-refresh"><i class="fas fa-rotate"></i> Actualiser</button></div></div><div class="v22-kpi-grid"><div class="v22-kpi"><div class="v22-kpi-value">${m.sessions}</div><div class="v22-kpi-label">Séances</div></div><div class="v22-kpi"><div class="v22-kpi-value">${m.students}</div><div class="v22-kpi-label">Étudiants</div></div><div class="v22-kpi"><div class="v22-kpi-value">${m.present}</div><div class="v22-kpi-label">Présents</div></div><div class="v22-kpi"><div class="v22-kpi-value">${m.absent}</div><div class="v22-kpi-label">Absents</div></div><div class="v22-kpi"><div class="v22-kpi-value">${m.presenceRate}%</div><div class="v22-kpi-label">Taux de présence</div></div><div class="v22-kpi"><div class="v22-kpi-value">${m.absenceRate}%</div><div class="v22-kpi-label">Taux d’absence</div></div></div><div class="v22-filter-note">Taux de présence = (Présents + Retards) / étudiants attendus. Taux d’absence = (Absents + Justifiés) / étudiants attendus.</div><div class="v22-dashboard-grid"><div class="v22-panel"><h3>Répartition des statuts</h3>${renderStatusChart(m)}</div><div class="v22-panel"><h3>Par manipulation</h3>${summaryTable(m.byManipulation,'Manipulation')}</div></div><div class="v22-panel" style="margin-top:16px"><h3>Par groupe</h3>${summaryTable(m.byGroup,'Groupe')}</div>`;
+  return`<div class="v22-analytics-toolbar">${teachers}<div class="form-group"><label>Classe / groupe</label><select id="v22-dash-class" class="form-control">${classes}</select></div><div class="form-group"><label>Manipulation</label><select id="v22-dash-manip" class="form-control"><option value="">Toutes</option>${(root.V59S2?.manipNumbers()||[1,2,3,4,5,6]).map(n=>`<option value="M${n}"${filters.manipulation===`M${n}`?' selected':''}>M${n}</option>`).join('')}</select></div><div class="form-group"><label>Période</label><select id="v22-dash-period" class="form-control"><option value="all"${filters.period==='all'?' selected':''}>Toute l'année</option><option value="week"${filters.period==='week'?' selected':''}>7 derniers jours</option><option value="month"${filters.period==='month'?' selected':''}>30 derniers jours</option></select></div><div class="v22-analytics-actions"><button class="btn btn-info" id="v22-dash-refresh"><i class="fas fa-rotate"></i> Actualiser</button></div></div><div class="v22-kpi-grid"><div class="v22-kpi"><div class="v22-kpi-value">${m.sessions}</div><div class="v22-kpi-label">Séances</div></div><div class="v22-kpi"><div class="v22-kpi-value">${m.students}</div><div class="v22-kpi-label">Étudiants</div></div><div class="v22-kpi"><div class="v22-kpi-value">${m.present}</div><div class="v22-kpi-label">Présents</div></div><div class="v22-kpi"><div class="v22-kpi-value">${m.absent}</div><div class="v22-kpi-label">Absents</div></div><div class="v22-kpi"><div class="v22-kpi-value">${m.presenceRate}%</div><div class="v22-kpi-label">Taux de présence</div></div><div class="v22-kpi"><div class="v22-kpi-value">${m.absenceRate}%</div><div class="v22-kpi-label">Taux d’absence</div></div></div><div class="v22-filter-note">Taux de présence = (Présents + Retards) / étudiants attendus. Taux d’absence = (Absents + Justifiés) / étudiants attendus.</div><div class="v22-dashboard-grid"><div class="v22-panel"><h3>Répartition des statuts</h3>${renderStatusChart(m)}</div><div class="v22-panel"><h3>Par manipulation</h3>${summaryTable(m.byManipulation,'Manipulation')}</div></div><div class="v22-panel" style="margin-top:16px"><h3>Par groupe</h3>${summaryTable(m.byGroup,'Groupe')}</div>`;
 }
 async function renderDashboard(force){
   const box=root.document?.getElementById('dashboard-stats');if(!box)return false;const old=root.document.getElementById('fst-statistics-panel');if(old)old.remove();
@@ -8212,7 +8256,7 @@ async function refreshReportControls(force){
     const familyHtml='<div class="form-group"><label>Classe</label><select id="v22-report-family" class="form-control">'+optionList(opt.families,x=>x,x=>x,current.classFamily,'Toutes les classes')+'</select></div>';
     const groupHtml='<div class="form-group"><label>Groupe TP (optionnel)</label><select id="v22-report-class" class="form-control">'+optionList(groups,x=>x.id,x=>x.name,currentGroupId,'Tous les groupes TP')+'</select></div>';
     const sessionHtml='<div class="form-group"><label>Séance</label><select id="v22-report-session" class="form-control">'+optionList(dates,x=>x,x=>formatDateFr(x),currentDate,'Toutes les séances — calcul séparé')+'</select></div>';
-    const manipHtml='<div class="form-group"><label>Manipulation</label><select id="v22-report-manip" class="form-control"><option value="">Toutes</option>'+[1,2,3,4,5,6].map(n=>'<option value="M'+n+'"'+(current.manipulation==='M'+n?' selected':'')+'>M'+n+'</option>').join('')+'</select></div>';
+    const manipHtml='<div class="form-group"><label>Manipulation</label><select id="v22-report-manip" class="form-control"><option value="">Toutes</option>'+(root.V59S2?.manipNumbers()||[1,2,3,4,5,6]).map(n=>'<option value="M'+n+'"'+(current.manipulation==='M'+n?' selected':'')+'>M'+n+'</option>').join('')+'</select></div>';
     const periodHtml='<div class="form-group"><label>Période</label><select id="v22-report-period" class="form-control"><option value="all"'+(current.period==='all'?' selected':'')+'>Toute l\'année</option><option value="week"'+(current.period==='week'?' selected':'')+'>7 derniers jours</option><option value="month"'+(current.period==='month'?' selected':'')+'>30 derniers jours</option></select></div>';
     toolbar.innerHTML=teacherHtml+familyHtml+groupHtml+sessionHtml+manipHtml+periodHtml;
     for(const id of['v22-report-teacher','v22-report-family','v22-report-class','v22-report-manip','v22-report-period'])root.document.getElementById(id)?.addEventListener('change',()=>refreshReportControls(false));
@@ -8350,6 +8394,7 @@ async function renderOfficialTeachers(){
   const box=root.document?.getElementById('teacher-directory-list');
   const msg=root.document?.getElementById('teacher-directory-message');
   if(!box||!teacher()||!root.supabaseClient)return false;
+  if(root.V59S2?.active())return root.V59S2.renderTeachers();
   if(msg)msg.style.display='none';
   box.innerHTML='<div class="alert alert-info">Chargement des affectations officielles…</div>';
   try{
@@ -8441,6 +8486,8 @@ if(typeof previousSwitch==='function'&&!previousSwitch.__v30OfficialTeachers){
 <script src="./v50-appel.js"></script>
 
 <script src="./v54-espaces.js"></script>
+
+<script src="./v59-mode-s2.js"></script>
 <script type="application/json" id="fst-nav-config">{"groups": [{"label": "Principal", "items": [{"tabId": "dashboard", "label": "Tableau de bord", "icon": "dashboard"}, {"tabId": "presence", "label": "Pr\u00e9sence", "icon": "check"}]}, {"label": "Enseignement", "items": [{"tabId": "semestres", "label": "Semestres S1 / S2", "icon": "layers"}, {"tabId": "classes", "label": "Classes & Groupes", "icon": "groups"}, {"tabId": "emploi", "label": "Emploi du temps", "icon": "calendar"}, {"tabId": "seances", "label": "S\u00e9ances", "icon": "calendar"}, {"tabId": "planning-v16", "label": "Planning des s\u00e9ances", "icon": "calendar"}]}, {"label": "Gestion", "items": [{"tabId": "enseignants", "label": "Enseignants", "icon": "teacher"}, {"tabId": "etudiants", "label": "\u00c9tudiants", "icon": "groups"}, {"tabId": "rapports", "label": "Rapports", "icon": "report"}, {"tabId": "statistiques", "label": "Statistiques", "icon": "chart"}]}, {"label": "Module sp\u00e9cifique", "items": [{"tabId": "presence-lpc3", "label": "LPC3", "icon": "wave", "id": "lpc3-nav-tab", "permission": "lpc3"}]}, {"label": "Administration", "items": [{"tabId": "administration", "label": "Administration", "icon": "settings", "id": "admin-nav-tab", "permission": "admin"}]}]}</script>
 <script data-fst-shell-js="inline">
 (function(root){

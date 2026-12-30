@@ -88,3 +88,14 @@ accès refusé à tous les utilisateurs de l'API ; seules les fonctions serveur 
 - Sauvegardes : `backup_20261122_enseignants_s1.v33_s2_class_slots_v56`, `backup_20261122_enseignants_s1.v33_s2_manipulations_v56`.
 - Nouvelles colonnes : `v33_s2_manipulations.series` ; `v33_s2_class_slots.session_count`, `rotation`, `first_date`, `grid`. Manipulations M1…M20, groupes 1…12.
 - `v37_s2_compute_plan` lit la grille de chaque classe (`private.v56_rotation`). Vérifié : sans nouveau réglage, le planning calculé est identique pour les 4 espaces (empreintes md5 avant/après égales).
+
+## 2026-12-30 — V59 : intervenants du S2 par jour (demande du coordinateur)
+- Nouvelle table `v33_s2_day_teachers` (espace, jour, enseignant) : un intervenant peut être inscrit un jour sans manipulation (« à définir »). Droits : lecture comme le planning, écriture avec « planning.stations ». Deux déclencheurs gardent la table cohérente avec `v33_s2_stations`.
+- Données ajoutées (MPI1 · PC1) : 15 lignes, 5 intervenants pour chacun des trois jours (lundi, jeudi, vendredi), selon la liste donnée. Aucune manipulation attribuée.
+- Aucune ligne existante modifiée ; la configuration du S1 (`v21_teacher_day_manipulations`, 18 lignes) est intacte.
+- Retour arrière : supprimer le déclencheur `v59_station_to_day`, puis `drop table public.v33_s2_day_teachers cascade`.
+
+## 2026-12-30 — V60 : groupes S2 cohérents (fonctions, sans changement de données)
+- `v44_s2_start_slot` : à la première ouverture d'un appel S2 d'une classe, tous ses groupes S2 rejoignent leur liste (avant : seulement le groupe ouvert). L'historique des groupes du S1 est conservé.
+- Déclencheurs `v60_student_group_sync` / `v60_student_group_insert` : changer un étudiant de groupe, ou en ajouter un, met aussi à jour son groupe S2.
+- Essais annulés (rollback) : MPI1-A le 11/01/2027 : aucun étudiant hors de son groupe ; ajout et changement de groupe suivis ; G6 ignoré. Vérifié après : 0 séance S2, 233 membres, inchangés.

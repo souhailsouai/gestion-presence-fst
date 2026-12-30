@@ -43,7 +43,7 @@
     root.dispatchEvent(new CustomEvent('v33:semester',{detail:{semester:state.sem}}));
     if(isActive())render();
   }
-  root.V33Semester={get:()=>state.sem,set:setSemester,range(s){return (s||state.sem)==='S2'?{from:C().S2_MIN_DATE,to:'2027-07-31'}:{from:S1_FROM,to:S1_TO};}};
+  root.V33Semester={get:()=>state.sem,set:setSemester,range(s){return (s||state.sem)==='S2'?{from:C().S2_MIN_DATE,to:'2027-04-30'}:{from:S1_FROM,to:S1_TO};}};
   function mountSwitch(){
     if(document.getElementById('v33-sem-switch'))return;
     const host=document.querySelector('#fst-topbar .fst-heading')||document.getElementById('fst-topbar');if(!host)return;
@@ -93,19 +93,20 @@
     const allowed=state.showOthers?spaces:state.lockSpace?spaces.filter(x=>x.id===state.lockSpace):state.mySpaces;
     if(!allowed.some(x=>x.id===state.space))state.space=allowed[0]?.id||DEFAULT_SPACE;
     const SP=state.space,def=SP===DEFAULT_SPACE;
-    const [settings,allManips0,slots,stations,members,excluded,sessions,sslots,versions,profiles,students,audit,spaceMembers,spaceClasses,rotations]=await Promise.all([
+    const [settings,allManips0,slots,stations,members,excluded,sessions,sslots,versions,profiles,students,audit,spaceMembers,spaceClasses,rotations,dayTeachers]=await Promise.all([
       q(c.from('v33_s2_settings').select('*').eq('space_id',SP)),q(c.from('v33_s2_manipulations').select('*').eq('space_id',SP)),
       q(c.from('v33_s2_class_slots').select('*').eq('space_id',SP).order('weekday').order('pair_order')),q(c.from('v33_s2_stations').select('*').eq('space_id',SP)),
       q(c.from('v33_s2_group_members').select('*').eq('space_id',SP)),q(c.from('v33_s2_excluded_dates').select('*').eq('space_id',SP).order('starts_on')),
       q(c.from('v33_s2_sessions').select('*').eq('space_id',SP).order('session_date')),q(c.from('v33_s2_slots').select('*').eq('space_id',SP)),
       q(c.from('v33_s2_versions').select('id,label,created_at').eq('space_id',SP).order('created_at',{ascending:false})),
       q(c.from('profiles').select('id,full_name,role')),
-      def?q(c.from('students').select('id,last_name,first_name,class_id,deleted_at,classes(name)').is('deleted_at',null))
+      def?q(c.from('students').select('id,last_name,first_name,class_id,deleted_at,classes(name,space_id)').is('deleted_at',null))
          :q(c.from('students').select('id,last_name,first_name,class_id,deleted_at,classes!inner(name,space_id)').is('deleted_at',null).eq('classes.space_id',SP)),
       q(c.from('v33_s2_audit').select('*').eq('space_id',SP).order('created_at',{ascending:false}).limit(30)),
       q(c.from('space_members').select('profile_id,role').eq('space_id',SP)).catch(()=>[]),
       def?Promise.resolve([]):q(c.from('classes').select('id,name,space_id').eq('space_id',SP).is('deleted_at',null).order('name')),
       q(c.rpc('v56_s2_rotations',{p_space:SP})).catch(()=>({})),
+      q(c.from('v33_s2_day_teachers').select('*').eq('space_id',SP)).catch(()=>[]),
     ]);
     /* Manipulations M1…M20 dans l'ordre naturel ; « manips » = celles qui sont actives. */
     const allManips=allManips0.slice().sort((a,b)=>manipNo(a.code)-manipNo(b.code)),manips=allManips.filter(m=>m.active!==false);
@@ -123,9 +124,9 @@
     // Enseignants proposés dans l'espace : ses membres (tous les profils pour MPI1 · PC1, comme avant)
     const memberIds=new Set(spaceMembers.map(m=>m.profile_id));
     const staff=def||!memberIds.size?profiles:profiles.filter(p=>memberIds.has(p.id));
-    return {space:SP,settings:st,manips,allManips,rotations:rotations||{},slots,stations,members,excluded,sessions,versions,profiles:staff,allProfiles:profiles,names,students:studentRows.map(s=>groupClassIds.has(s.class_id)?{...s,class_id:groupClassIds.get(s.class_id)}:s),studentById:new Map(studentRows.map(s=>[s.id,s])),audit,spaceMembers,spaceClasses:spaceClasses.filter(k=>!groupClassIds.has(k.id))};
+    return {space:SP,settings:st,manips,allManips,rotations:rotations||{},slots,stations,dayTeachers,members,excluded,sessions,versions,profiles:staff,allProfiles:profiles,names,students:studentRows.map(s=>groupClassIds.has(s.class_id)?{...s,class_id:groupClassIds.get(s.class_id)}:s),studentById:new Map(studentRows.map(s=>[s.id,s])),audit,spaceMembers,spaceClasses:spaceClasses.filter(k=>!groupClassIds.has(k.id))};
   }
-  const hashOf=d=>JSON.stringify([d.settings,d.allManips,d.rotations,d.slots,d.stations,d.members,d.excluded,d.sessions,d.versions.map(v=>v.id)]);
+  const hashOf=d=>JSON.stringify([d.settings,d.allManips,d.rotations,d.slots,d.stations,d.dayTeachers,d.members,d.excluded,d.sessions,d.versions.map(v=>v.id)]);
   async function load(force){
     if(state.data&&!force)return state.data;
     const d=await fetchAll();state.data=d;state.hash=hashOf(d);return d;
@@ -188,7 +189,7 @@
   }
   function heroStats(d){
     const el=document.getElementById('v33-herostats');if(!el)return;
-    el.innerHTML=`<div><b>${d.sessions.length}</b><span>séances</span></div><div><b>${d.members.filter(m=>m.status==='actif').length}</b><span>étudiants actifs</span></div><div><b>${new Set(d.stations.filter(s=>s.teacher_id).map(s=>s.teacher_id)).size}</b><span>enseignants</span></div>`;
+    el.innerHTML=`<div><b>${d.sessions.length}</b><span>séances</span></div><div><b>${d.members.filter(m=>m.status==='actif').length}</b><span>étudiants actifs</span></div><div><b>${new Set([...d.dayTeachers,...d.stations].filter(s=>s.teacher_id).map(s=>s.teacher_id)).size}</b><span>enseignants</span></div>`;
   }
   function renderView(){
     const v=document.getElementById('v33-view');if(!v||!state.data)return;
@@ -312,14 +313,14 @@
   }
   function shareCard(d){
     const pairs=pairsOf(d).filter(p=>p.list.length>1);if(!pairs.length)return '';
-    return `<section class="v33-card"><h4 class="v33-h">Partage des jours entre classes</h4><p class="v33-muted">Deux classes qui partagent un jour peuvent alterner chaque semaine, ou faire toutes leurs séances l'une après l'autre comme au S1. Changer de choix recalcule le planning (sauvegarde faite avant, séances verrouillées conservées).</p>
+    return `<section class="v33-card"><h4 class="v33-h">Partage des jours entre classes</h4><p class="v33-muted">Deux classes qui partagent un jour peuvent alterner chaque semaine, ou faire toutes leurs séances l'une après l'autre. Changer de choix recalcule le planning (sauvegarde faite avant, séances verrouillées conservées).</p>
       ${pairs.map(p=>{const n=p.list.map(c=>c.class_name);return `<div class="v33-item"><div><b>${C().DAY_LABEL[p.weekday]} — ${n.join(' et ')}</b><small>${p.mode==='bloc'?`Toutes les séances de ${n[0]}, puis celles de ${n.slice(1).join(', ')}`:'Une semaine chacune, à tour de rôle'}</small></div>
-        <div class="v33-seg" role="radiogroup" aria-label="Partage du ${C().DAY_LABEL[p.weekday]}"><button type="button" data-share="${esc(p.key)}" data-mode="alternance" aria-pressed="${p.mode!=='bloc'}">Semaine par semaine</button><button type="button" data-share="${esc(p.key)}" data-mode="bloc" aria-pressed="${p.mode==='bloc'}">Comme au S1</button></div></div>`;}).join('')}</section>`;
+        <div class="v33-seg" role="radiogroup" aria-label="Partage du ${C().DAY_LABEL[p.weekday]}"><button type="button" data-share="${esc(p.key)}" data-mode="alternance" aria-pressed="${p.mode!=='bloc'}">Semaine par semaine</button><button type="button" data-share="${esc(p.key)}" data-mode="bloc" aria-pressed="${p.mode==='bloc'}">L'une après l'autre</button></div></div>`;}).join('')}</section>`;
   }
   async function setShareMode(key,mode,d){
     const p=pairsOf(d).find(x=>x.key===key);if(!p||p.mode===mode)return;
     const n=p.list.map(c=>c.class_name).join(' et ');
-    if(d.sessions.length&&!confirm(`${n} : ${mode==='bloc'?'toutes les séances de '+p.list[0].class_name+' puis celles de '+p.list.slice(1).map(c=>c.class_name).join(', ')+' (comme au S1)':'une semaine chacune'}.\n\nLe planning sera recalculé à partir du ${C().fmt(d.settings.start_date)} (sauvegarde faite avant). Continuer ?`))return;
+    if(d.sessions.length&&!confirm(`${n} : ${mode==='bloc'?'toutes les séances de '+p.list[0].class_name+' puis celles de '+p.list.slice(1).map(c=>c.class_name).join(', ')+' (l\'une après l\'autre)':'une semaine chacune'}.\n\nLe planning sera recalculé à partir du ${C().fmt(d.settings.start_date)} (sauvegarde faite avant). Continuer ?`))return;
     state.busy++;
     try{
       await q(client().from('v33_s2_class_slots').update({mode,updated_at:new Date().toISOString()}).eq('space_id',state.space).eq('pair_key',key).select('class_name'));
@@ -395,7 +396,7 @@
       const levels=[...new Set(names.map(n=>n.split('-')[0]))].join(' / ');
       box(X,y,W,8,[243,241,234]);doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(20);doc.text(`[${levels}] - [${d.settings.academic_year}] - [SEMESTRE 2]`,X+W/2,y+5.5,{align:'center'});y+=8;
       box(X,y,W,12,[243,241,234]);doc.setFontSize(16);doc.text('PLANNING DES TP DE PHYSIQUE',X+W/2,y+8.3,{align:'center'});y+=12;root.V57PdfAcademique&&root.V57PdfAcademique.logos(doc,X,y-20,W,20);
-      box(X,y,W,9,[255,242,0]);doc.setFontSize(12);doc.text(names.join('  /  ')+(multi?(pg.mode==='bloc'?'   (l\'une après l\'autre, comme au S1)':'   (une semaine sur deux)'):''),X+W/2,y+6.3,{align:'center'});y+=9;
+      box(X,y,W,9,[255,242,0]);doc.setFontSize(12);doc.text(names.join('  /  ')+(multi?(pg.mode==='bloc'?'   (l\'une après l\'autre)':'   (une semaine sur deux)'):''),X+W/2,y+6.3,{align:'center'});y+=9;
       box(X,y,c0,9);doc.setTextColor(190,0,0);doc.setFontSize(9);doc.text(slot?C().DAY_LABEL[slot.weekday]:'',X+c0/2,y+6,{align:'center'});doc.setTextColor(20);
       if(multi){box(X+c0,y,c1,9,[221,235,247]);doc.text('Classe',X+c0+c1/2,y+6,{align:'center'});}
       for(let g=0;g<G;g++){box(X+c0+c1+g*cw,y,cw,9,[221,235,247]);doc.text('G'+(g+1),X+c0+c1+g*cw+cw/2,y+6,{align:'center'});}y+=9;
@@ -648,7 +649,7 @@
     renderView();
   }
   async function applyGroups(d){
-    const classes=await q(client().from('classes').select('id,name'));const byName=new Map(classes.map(c=>[c.name,c.id]));
+    const classes=await q(client().from('classes').select('id,name,space_id').eq('space_id',state.space).is('deleted_at',null));const byName=new Map(classes.map(c=>[c.name,c.id]));
     const moves=d.members.filter(m=>m.status==='actif').map(m=>({m,s:d.studentById.get(m.student_id),target:byName.get(`${m.class_name}-G${m.group_no}`)})).filter(x=>x.s&&x.target&&x.target!==x.s.class_id);
     if(!moves.length){toast('Les listes de présence correspondent déjà aux groupes S2');return;}
     if(!confirm(`${moves.length} étudiant(s) changeront de groupe dans les listes de présence. Les présences du S1 restent attachées à leurs séances. Continuer ?`))return;
@@ -656,46 +657,22 @@
   }
 
   /* ----- Enseignants : un jour à la fois, un enseignant par manipulation ----- */
-  /* Récapitulatif « Intervenants par jour » (comme au S1) : une ligne par enseignant, une colonne par jour, sa manipulation. */
-  function recapTable(d,days,profs,admin){
-    const act=d.manips.filter(m=>m.active!==false);
-    const codesOf=(t,w)=>d.stations.filter(s=>s.weekday===w&&s.teacher_id===t&&act.some(m=>m.code===s.manipulation_code)).map(s=>s.manipulation_code).sort((a,b)=>manipNo(a)-manipNo(b));
-    const codeOf=(t,w)=>codesOf(t,w)[0]||'';
-    const rows=profs.filter(p=>admin||days.some(w=>codeOf(p.id,w)));
-    // Un enseignant sur plusieurs manipulations le même jour (ex. séries) : affiché tel quel, modifiable dans les fiches du jour.
-    const cell=(p,w)=>{const cs=codesOf(p.id,w);if(cs.length>1)return `<span class="v33-m" data-rmulti data-rt="${p.id}" data-rw="${w}" data-codes="${cs.join(',')}" title="Modifiable dans les fiches du jour, au-dessus">${cs.join(' + ')}</span>`;const c=cs[0]||'';return admin?`<select data-rt="${p.id}" data-rw="${w}" aria-label="${esc(p.full_name)} — ${C().DAY_LABEL[w]}"><option value="">—</option>${act.map(m=>`<option value="${m.code}" ${m.code===c?'selected':''}>${m.code}</option>`).join('')}</select>`:(c?`<span class="v33-m">${c}</span>`:'—');};
-    const missing=days.flatMap(w=>act.filter(m=>!d.stations.some(s=>s.weekday===w&&s.manipulation_code===m.code&&s.teacher_id)).map(m=>`${C().DAY_LABEL[w]} ${m.code}`));
-    return `<section class="v33-card v33-recap"><h4 class="v33-h">Intervenants par jour</h4><p class="v33-muted">Comme au S1 : la manipulation de chaque enseignant, jour par jour.${missing.length?` <b>Sans enseignant :</b> ${missing.join(', ')}.`:' Toutes les manipulations ont un enseignant.'}</p>
-      <div class="table-responsive"><table class="table v33-recap-t"><thead><tr><th>Intervenant</th>${days.map(w=>`<th>${C().DAY_LABEL[w]}</th>`).join('')}</tr></thead><tbody>${rows.map(p=>`<tr><td>${esc(p.full_name)}</td>${days.map(w=>`<td>${cell(p,w)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${days.length+1}">Aucun intervenant.</td></tr>`}</tbody></table></div>
-      ${admin?'<div class="v33-row"><button type="button" class="btn btn-primary v33-btn" data-recap><i class="fas fa-floppy-disk"></i> Enregistrer les intervenants</button></div>':''}</section>`;
-  }
-  async function saveRecap(v,d,days){
-    const act=d.manips.filter(m=>m.active!==false),rows=[],errs=[];
-    for(const w of days){
-      const pick=[...v.querySelectorAll(`select[data-rw="${w}"]`)].filter(x=>x.value).map(x=>({t:x.dataset.rt,c:x.value}))
-        .concat([...v.querySelectorAll(`[data-rmulti][data-rw="${w}"]`)].flatMap(x=>x.dataset.codes.split(',').map(c=>({t:x.dataset.rt,c}))));
-      for(const m of act){const who=pick.filter(x=>x.c===m.code);if(who.length>1)errs.push(`${C().DAY_LABEL[w]} ${m.code} : ${who.length} enseignants`);
-        const old=d.stations.find(s=>s.weekday===w&&s.manipulation_code===m.code)||{};
-        rows.push({weekday:w,manipulation_code:m.code,teacher_id:who[0]?.t||null,room:old.room||null,updated_at:new Date().toISOString()});}
-    }
-    if(errs.length){toast('Une manipulation ne peut avoir qu\'un enseignant par jour : '+errs.join(' · '),'err');return;}
-    return mutate('Intervenants enregistrés. Pensez à recalculer le planning.',()=>{d.stations=d.stations.filter(s=>!days.includes(s.weekday)).concat(rows);},async()=>{await q(client().from('v33_s2_stations').upsert(rows.map(r=>Object.assign({space_id:state.space},r)),{onConflict:'space_id,weekday,manipulation_code'}).select('weekday'));audit('stations',{recap:true});});
-  }
   function viewTeachers(v,d,admin){
     const days=[...new Set(d.slots.filter(s=>s.active).map(s=>s.weekday))].sort();
     if(!days.includes(state.teacherDay))state.teacherDay=days[0];
     const w=state.teacherDay;const get=c=>d.stations.find(s=>s.weekday===w&&s.manipulation_code===c)||{};
     const profs=d.profiles.slice().sort((a,b)=>String(a.full_name).localeCompare(String(b.full_name)));
-    v.innerHTML=`<p class="v33-lead"><i class="fas fa-circle-info"></i> Comme au S1 : chaque enseignant garde <b>sa manipulation</b> toute la journée, ce sont les groupes qui tournent.</p>
+    v.innerHTML=`<p class="v33-lead"><i class="fas fa-circle-info"></i> Chaque enseignant garde <b>sa manipulation</b> toute la journée, ce sont les groupes qui tournent.</p>
       ${chips(days.map(x=>[String(x),C().DAY_LABEL[x],d.slots.filter(s=>s.weekday===x).map(s=>s.class_name).join(' · ')]),String(w),'day','Jour')}
       <div class="v33-stations">${d.manips.map(m=>{const s=get(m.code);return `<section class="v33-card v33-station ${s.teacher_id?'set':''}"><header><span class="v33-m big">${m.code}</span><div><b>${esc(m.title||'Manipulation '+m.code.slice(1))}</b><small>Salle ${esc(s.room||m.room||'—')}</small></div></header>
         ${admin?`<select data-c="${m.code}" aria-label="Enseignant ${m.code}"><option value="">— Choisir l'enseignant —</option>${profs.map(p=>`<option value="${p.id}" ${p.id===s.teacher_id?'selected':''}>${esc(p.full_name)}</option>`).join('')}</select><input data-r="${m.code}" value="${esc(s.room||'')}" placeholder="Salle (par défaut ${esc(m.room||'—')})" maxlength="40" aria-label="Salle ${m.code}">`:`<p class="v33-who">${esc(tname(s.teacher_id))}</p>`}</section>`;}).join('')}</div>
-      ${admin?`<div class="v33-row v33-sticky"><button type="button" class="btn btn-primary v33-btn" data-save><i class="fas fa-floppy-disk"></i> Enregistrer le ${C().DAY_LABEL[w].toLowerCase()}</button><button type="button" class="btn v33-btn ghost" data-s1><i class="fas fa-clone"></i> Reprendre ceux du S1</button></div>`:''}
-      ${recapTable(d,days,profs,admin)}`;
+      ${admin?`<div class="v33-row v33-sticky"><button type="button" class="btn btn-primary v33-btn" data-save><i class="fas fa-floppy-disk"></i> Enregistrer le ${C().DAY_LABEL[w].toLowerCase()}</button>${root.V46S1Archives?.hidden?.()?'':'<button type="button" class="btn v33-btn ghost" data-s1><i class="fas fa-clone"></i> Reprendre ceux du S1</button>'}</div>`:''}
+      <section class="v33-card v59-config" id="v59-recap"></section>`;
+    /* « Intervenants par jour » : même écran que dans Administration (jours, puis manipulation quand elle est donnée). */
+    root.V59S2?.mountConfig(v.querySelector('#v59-recap'),{space:state.space,admin,title:'Intervenants par jour',onSaved:async()=>{await load(true);renderView();}});
     v.onchange=e=>{const sel=e.target.closest('select[data-c]');if(sel)sel.closest('.v33-station').classList.toggle('set',!!sel.value);};
     v.onclick=async e=>{
       const day=e.target.closest('[data-day]');if(day){state.teacherDay=Number(day.dataset.day);return renderView();}
-      if(e.target.closest('[data-recap]'))return saveRecap(v,d,days);
       if(e.target.closest('[data-save]')){
         const rows=d.manips.map(m=>({weekday:w,manipulation_code:m.code,teacher_id:v.querySelector(`select[data-c="${m.code}"]`).value||null,room:v.querySelector(`input[data-r="${m.code}"]`).value.trim()||null,updated_at:new Date().toISOString()}));
         const ids=rows.map(r=>r.teacher_id).filter(Boolean);if(new Set(ids).size!==ids.length&&!confirm('Un même enseignant est sur deux manipulations le même jour. Continuer ?'))return;
@@ -863,7 +840,7 @@
   function viewSettings(v,d){
     const s=d.settings;
     v.innerHTML=`<section class="v33-card"><h4 class="v33-h">Semestre</h4><form id="v33-sform" class="v33-form"><label>Début du S2<input type="date" name="start" min="2027-01-11" value="${s.start_date}" required></label><label>Fin (facultatif)<input type="date" name="end" value="${s.end_date||''}"></label><label>Groupes (par défaut)<input type="number" name="g" min="1" max="12" value="${s.group_count}"></label><label>Manipulations (par défaut)<input type="number" name="m" min="1" max="20" value="${s.manip_count}"></label><button class="btn btn-primary v33-btn">Enregistrer</button></form></section>
-      <section class="v33-card"><h4 class="v33-h">Créneaux des classes</h4><p class="v33-muted">Deux classes d'une même paire partagent le jour et les enseignants : « alternance » = une semaine chacune ; « bloc » = toutes les séances de la première puis de la seconde (comme le vendredi au S1).</p>
+      <section class="v33-card"><h4 class="v33-h">Créneaux des classes</h4><p class="v33-muted">Deux classes d'une même paire partagent le jour et les enseignants : « alternance » = une semaine chacune ; « bloc » = toutes les séances de la première puis de la seconde.</p>
       <div class="v33-slots">${d.slots.map(c=>`<div class="v33-slot" data-c="${c.class_name}"><b>${c.class_name}</b><label>Jour<select name="w">${[1,2,3,4,5,6].map(w=>`<option value="${w}" ${w===c.weekday?'selected':''}>${C().DAY_LABEL[w]}</option>`).join('')}</select></label><label>Début<input type="time" name="st" value="${c.start_time.slice(0,5)}"></label><label>Fin<input type="time" name="et" value="${c.end_time.slice(0,5)}"></label><label>Paire<input name="p" value="${esc(c.pair_key)}"></label><label>Ordre<input type="number" name="o" min="1" max="9" value="${c.pair_order}"></label><label>Mode<select name="mo"><option value="alternance" ${c.mode==='alternance'?'selected':''}>alternance</option><option value="bloc" ${c.mode==='bloc'?'selected':''}>bloc</option></select></label><label title="Nombre de groupes de la classe">Groupes<input type="number" name="gc" min="1" max="12" value="${gcOf(d,c.class_name)}"></label><label title="Séances par étudiant (vide = autant que de manipulations)">Séances<input type="number" name="sc" min="1" max="30" value="${c.session_count||''}" placeholder="${(d.rotations[c.class_name]||{}).sessions||'auto'}"></label><label title="Ordre dans lequel les groupes passent sur les manipulations">Déroulement<select name="rot">${ROT_MODELS.map(([k,l])=>`<option value="${k}" ${k===(c.rotation||'rotation')?'selected':''}>${l}</option>`).join('')}</select></label><label title="Première séance de la classe (vide = début du S2)">1re séance<input type="date" name="fd" min="2027-01-11" value="${c.first_date||''}"></label><label class="v33-check"><input type="checkbox" name="a" ${c.active?'checked':''}> active</label></div>`).join('')}</div>
       <div class="v33-row"><button type="button" class="btn btn-primary v33-btn" data-slots>Enregistrer les créneaux</button></div></section>
       ${gridCard(d)}`;
@@ -1013,7 +990,7 @@
         <label>Début<input type="time" name="st" value="14:00" required></label><label>Fin<input type="time" name="et" value="17:00" required></label>
         <label>Partage le jour avec<select name="p"><option value="">— aucune classe —</option>${pairOpts}</select></label>
         <button class="btn btn-primary v33-btn">Créer la classe</button></form>
-        <p class="v33-muted">Deux classes qui partagent un jour alternent ou se suivent, comme au S1 (choix dans l'onglet Planning).</p></section>`:''}
+        <p class="v33-muted">Deux classes qui partagent un jour alternent ou se suivent (choix dans l'onglet Planning).</p></section>`:''}
       ${cls.length?chips(cls.map(c=>[c.name,c.name,d.students.filter(s=>s.class_id===c.id||s.class_name===c.name).length+' étudiant(s)']),sel,'cs','Classe'):'<p class="v33-muted">Aucune classe pour l\'instant.</p>'}
       ${cur?`<section class="v33-card"><div class="v33-row"><h4 class="v33-h" style="margin:0">${esc(sel)}</h4><span class="v33-muted">${slot?`${C().DAY_LABEL[slot.weekday]} ${slot.start_time.slice(0,5)}–${slot.end_time.slice(0,5)}`:'sans créneau'}</span><div class="v33-grow"></div>${admin&&cur.id?`<button type="button" class="btn v33-btn ghost sm" data-delc="${cur.id}">Supprimer la classe</button>`:''}</div>
         ${admin&&cur.id?`<form class="v33-row" data-adds><input name="ln" required maxlength="60" placeholder="Nom"><input name="fn" maxlength="60" placeholder="Prénom"><button class="btn v33-btn">Ajouter</button></form>

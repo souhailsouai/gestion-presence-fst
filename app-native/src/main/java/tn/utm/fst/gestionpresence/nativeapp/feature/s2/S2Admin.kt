@@ -92,7 +92,9 @@ data class S2Snapshot(
     /** Permissions (V47) de l'utilisateur dans l'espace affiché. */
     val myPerms: Set<String> = emptySet(),
     /** Déroulement de chaque classe (V56). */
-    val rotations: Map<String, Rotation> = emptyMap()
+    val rotations: Map<String, Rotation> = emptyMap(),
+    /** Intervenants par jour (V59) : (jour, enseignant), même sans manipulation. */
+    val dayTeachers: Set<Pair<Int, String>> = emptySet()
 )
 
 /** Groupes (= manipulations) d'une classe : son réglage (4, 5 ou 6), sinon celui de l'espace. */
@@ -139,6 +141,7 @@ class S2Admin(private val repository: PresenceRepository) {
             val excluded = async { api.rows(session, "v33_s2_excluded_dates", filters = sp, order = "starts_on") }
             val stations = async { api.rows(session, "v33_s2_stations", filters = sp, order = "weekday") }
             val manips = async { api.rows(session, "v33_s2_manipulations", filters = sp, order = "code") }
+            val dayTeachers = async { runCatching { api.rows(session, "v33_s2_day_teachers", filters = sp, order = "teacher_id") }.getOrDefault(emptyList()) }
             val rotations = async { runCatching { api.callRpc(session, "v56_s2_rotations", buildJsonObject { put("p_space", space) }) as? JsonObject }.getOrNull().orEmptyRotations() }
             val versions = async { api.rows(session, "v33_s2_versions", "id,label,created_at", sp, order = "created_at.desc") }
             val teachers = async { api.rows(session, "profiles", "id,full_name,role,deleted_at", mapOf("deleted_at" to "is.null"), "full_name") }
@@ -163,6 +166,7 @@ class S2Admin(private val repository: PresenceRepository) {
                 excluded = excluded.await().map { Excluded(it.s("id")!!, it.s("starts_on")!!, it.s("ends_on")!!, it.s("label") ?: "", it.s("kind") ?: "autre", it.s("source") ?: "manuel", it.b("validated") ?: false) },
                 stations = stations.await().map { Station(it.i("weekday") ?: 1, it.s("manipulation_code")!!, it.s("teacher_id"), it.s("room")) },
                 manips = manips.await().map { Manip(it.s("code")!!, it.s("title"), it.s("room"), it.b("active") ?: true, it.s("series")) }.sortedBy { manipNo(it.code) },
+                dayTeachers = (dayTeachers.await() + stations.await().filter { it.s("teacher_id") != null }).map { (it.i("weekday") ?: 1) to it.s("teacher_id")!! }.toSet(),
                 rotations = rotations.await(),
                 versions = versions.await().map { Version(it.s("id")!!, it.s("label") ?: "", it.s("created_at") ?: "") },
                 teachers = teachers.await().let { all -> val ids = spaceMembers.await(); if (isDefault || ids.isEmpty()) all else all.filter { it.s("id") in ids } }.map { Teacher(it.s("id")!!, it.s("full_name") ?: "—") },
@@ -229,6 +233,35 @@ class S2Admin(private val repository: PresenceRepository) {
             }
         }, "space_id,weekday,manipulation_code")
         audit(api, session, "stations", buildJsonObject { put("source", "android") })
+    }
+
+    /** Intervenants par jour et manipulation facultative (« À définir ») ; renvoie vrai si une manipulation a changé. */
+    suspend fun saveIntervenants(s: S2Snapshot, rows: List<tn.utm.fst.gestionpresence.nativeapp.data.repository.S2DayTeacher>): Boolean = repository.online { api, session ->
+        val bad = tn.utm.fst.gestionpresence.nativeapp.data.repository.S2Mode.conflicts(rows)
+        require(bad.isEmpty()) { "Une manipulation ne peut avoir qu’un intervenant par jour : ${bad.joinToString(", ")}." }
+        val now = java.time.Instant.now().toString()
+        val days = s.slots.filter { it.active }.map { it.weekday }.distinct()
+        val changed = days.flatMap { d -> s.manips.filter { it.active }.mapNotNull { m ->
+            val old = s.stations.firstOrNull { it.weekday == d && it.code == m.code }
+            val who = rows.firstOrNull { it.weekday == d && m.code in it.codes }?.teacherId
+            if (old?.teacherId == who) null else Station(d, m.code, who, old?.room)
+        } }
+        val want = rows.map { it.weekday to it.teacherId }.toSet()
+        val add = want - s.dayTeachers; val del = s.dayTeachers.filter { it.first in days && it !in want }
+        if (add.isNotEmpty()) api.upsertRows(session, "v33_s2_day_teachers", buildJsonArray {
+            add.forEach { (d, t) -> add(buildJsonObject { put("space_id", space); put("weekday", d); put("teacher_id", t); put("updated_at", now) }) }
+        }, "space_id,weekday,teacher_id")
+        if (changed.isNotEmpty()) api.upsertRows(session, "v33_s2_stations", buildJsonArray {
+            changed.forEach { x -> add(buildJsonObject {
+                put("space_id", space); put("weekday", x.weekday); put("manipulation_code", x.code)
+                if (x.teacherId == null) put("teacher_id", JsonNull) else put("teacher_id", x.teacherId)
+                if (x.room.isNullOrBlank()) put("room", JsonNull) else put("room", x.room)
+                put("updated_at", now)
+            }) }
+        }, "space_id,weekday,manipulation_code")
+        del.forEach { (d, t) -> api.deleteWhere(session, "v33_s2_day_teachers", sp + mapOf("weekday" to "eq.$d", "teacher_id" to "eq.$t")) }
+        audit(api, session, "day_teachers", buildJsonObject { put("added", add.size); put("removed", del.size); put("stations", changed.size); put("source", "android") })
+        changed.isNotEmpty()
     }
 
     suspend fun saveSettings(endDate: String?) = repository.online { api, session ->

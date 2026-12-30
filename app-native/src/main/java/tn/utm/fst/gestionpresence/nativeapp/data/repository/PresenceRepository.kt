@@ -258,7 +258,8 @@ class PresenceRepository(context: Context) {
             val s1 = async { api.s1Plan(session) }
             val manips = async { api.sessionManipulations(session) }
             val spaces = async { api.s2Spaces(session) }
-            Triple(classes.await(), students.await(), sessions.await()) to listOf(attendance.await(), directory.await(), plan.await(), names.await(), titles.await(), s1.await(), manips.await(), contractJob.await(), spaces.await())
+            val s2 = async { runCatching { api.s2Context(session) }.getOrDefault(S2Context()) }
+            Triple(classes.await(), students.await(), sessions.await()) to listOf(attendance.await(), directory.await(), plan.await(), names.await(), titles.await(), s1.await(), manips.await(), contractJob.await(), spaces.await(), s2.await())
         }
         val contract = extras[7] as AppContract
         if (contract.maintenanceEnabled) {
@@ -290,7 +291,8 @@ class PresenceRepository(context: Context) {
             s1Pool = s1.second,
             sessionManipulations = sessionManips,
             spaces = spaces.first,
-            mySpaces = mySpaces
+            mySpaces = mySpaces,
+            s2 = extras[9] as S2Context
         ))
     }
 
@@ -299,8 +301,11 @@ class PresenceRepository(context: Context) {
         if (!s1Hidden()) return d
         val kept = d.sessions.filter { it.sessionDate >= S1_HIDDEN_FROM }
         val ids = kept.map { it.id }.toSet()
-        return d.copy(sessions = kept, attendance = d.attendance.filter { it.sessionId in ids }, s1Plan = emptyList(),
-            stats = stats(d.classes, d.students, kept, d.attendance.filter { it.sessionId in ids }), s1Hidden = true)
+        val attendance = d.attendance.filter { it.sessionId in ids }
+        // Classes et étudiants du S2 : sans LPC3 ni groupes disparus (G6), horaire du S2, chaque étudiant dans son groupe S2.
+        val (classes, students) = S2Mode.apply(d.classes, d.students, d.s2)
+        return d.copy(classes = classes, students = students, sessions = kept, attendance = attendance, s1Plan = emptyList(), s1Pool = emptyMap(),
+            stats = stats(classes, students, kept, attendance), s1Hidden = true)
     }
 
     suspend fun addClass(
@@ -563,7 +568,9 @@ data class RepositoryData(
     val sessionManipulations: Map<String, String> = emptyMap(),
     val spaces: List<Pair<String, String>> = emptyList(),
     val s1Hidden: Boolean = false,
-    val mySpaces: Set<String> = setOf("00000000-0000-4000-8000-000000000001")
+    val mySpaces: Set<String> = setOf("00000000-0000-4000-8000-000000000001"),
+    /** Créneaux, groupes et intervenants du S2. */
+    val s2: S2Context = S2Context()
 ) {
     /** Titre d'une manipulation dans son espace. */
     fun manipTitle(spaceId: String, code: String): String? = manipulationTitles["$spaceId|$code"] ?: manipulationTitles[code].takeIf { spaceId == "00000000-0000-4000-8000-000000000001" }
@@ -595,7 +602,9 @@ data class RepositoryData(
             plan = if (space == null) emptyList() else plan.filter { it.spaceId == space || it.spaceId in readOnly },
             s1Plan = if (module == "PHY") s1Plan else emptyList(),
             spaces = if (space == null) spaces else spaces.filter { it.first == space || it.first in readOnly },
-            mySpaces = if (space == null) mySpaces else setOf(space)
+            mySpaces = if (space == null) mySpaces else setOf(space),
+            s2 = if (space == null) S2Context() else s2.copy(slots = s2.slots.filter { it.spaceId == space }, members = s2.members.filter { it.spaceId == space },
+                teachers = s2.teachers.filter { it.spaceId == space }, manips = s2.manips.filterKeys { it == space })
         )
     }
 
@@ -605,6 +614,9 @@ data class RepositoryData(
         val space = spaceOfModule(module)
         return classes.any { moduleOf(it) == module } || (space != null && space != DEFAULT_SPACE && space in mySpaces)
     }
+
+    /** Manipulations proposées dans les filtres : celles du S2, ou M1–M6 pour les archives du S1. */
+    val manipCodes: List<String> get() = s2.manips.values.flatten().distinct().sortedBy { it.drop(1).toIntOrNull() ?: 99 }.takeIf { s1Hidden && it.isNotEmpty() } ?: (1..6).map { "M$it" }
 
     /** Sections visibles, dans l'ordre : MPI1 · PC1, LPC3, puis les autres espaces (nom de l'espace). */
     fun modules(): List<Pair<String, String>> = buildList {

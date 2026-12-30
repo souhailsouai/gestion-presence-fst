@@ -46,6 +46,7 @@ enum class AppScreen {
     ACCOUNTS,
     REPORT_PDF,
     S1_CONFIG,
+    S2_TEACHERS,
     HELP,
     NOTICES,
     MAKEUP
@@ -106,6 +107,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Archives S1 (administrateur) : affiche ou masque de nouveau le S1. */
     fun setS1Archive(show: Boolean) = mutate(if (show) "Archives S1 affichées." else "S1 masqué.") { repository.showS1Archive = show }
+    fun s1Hidden(): Boolean = repository.s1Hidden()
     fun s1ArchiveShown(): Boolean = repository.showS1Archive
     fun s1HiddenByDate(): Boolean = java.time.LocalDate.now().toString() >= tn.utm.fst.gestionpresence.nativeapp.data.repository.S1_HIDDEN_FROM
 

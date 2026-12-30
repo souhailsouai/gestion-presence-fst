@@ -65,7 +65,7 @@ object PlanningPdf {
             box(X, y, W, 8f, Color.rgb(243, 241, 234)); text("[$levels] - [$academicYear] - [SEMESTRE 2]", X + W / 2, y + 5.5f, txt(10f)); y += 8f
             box(X, y, W, 12f, Color.rgb(243, 241, 234)); text("PLANNING DES TP DE PHYSIQUE", X + W / 2, y + 8.3f, txt(16f)); y += 12f
             AcademicPdf.logos(context, c, X, y - 20f, W, 20f)
-            val band = names.joinToString("  /  ") + if (!multi) "" else if (mode == "bloc") "   (l'une après l'autre, comme au S1)" else "   (une semaine sur deux)"
+            val band = names.joinToString("  /  ") + if (!multi) "" else if (mode == "bloc") "   (l'une après l'autre)" else "   (une semaine sur deux)"
             box(X, y, W, 9f, Color.rgb(255, 242, 0)); text(band, X + W / 2, y + 6.3f, txt(12f)); y += 9f
             box(X, y, c0, 9f); text(slot?.let { DAY_LABEL[it.first] }.orEmpty(), X + c0 / 2, y + 6f, txt(9f, color = Color.rgb(190, 0, 0)))
             if (multi) { box(X + c0, y, c1, 9f, Color.rgb(221, 235, 247)); text("Classe", X + c0 + c1 / 2, y + 6f, txt(9f)) }

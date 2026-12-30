@@ -19,12 +19,16 @@
   function wrapClient(client){
     if(!client||client.__v46)return client;
     const from=client.from.bind(client);
+    client.fromRaw=from; // lecture sans filtre : sauvegarde complète (S1 et S2)
     client.from=function(table){
       const qb=from(table);const col=DATE_COL[table];
       // Présences lues avec leur séance (fiche étudiant, « À rattraper », statistiques) : pas celles du S1.
       if(table==='attendance'&&qb&&typeof qb.select==='function'){
         const sel=qb.select.bind(qb);
-        qb.select=function(cols){const f=sel.apply(qb,arguments);return hidden()&&f&&typeof f.gte==='function'&&/sessions!inner\([^)]*session_date/.test(String(cols||''))?f.gte('sessions.session_date',HIDE_FROM):f;};
+        qb.select=function(cols,opt){
+          // Liste complète des présences : celles du S1 ne sont plus lues (elles dépassaient la limite de 1000 lignes).
+          if(hidden()&&String(cols||'').trim()==='*'&&!opt){const g=sel.call(qb,'*,sessions!inner(session_date)');return g&&typeof g.gte==='function'?g.gte('sessions.session_date',HIDE_FROM):g;}
+          const f=sel.apply(qb,arguments);return hidden()&&f&&typeof f.gte==='function'&&/sessions!inner\([^)]*session_date/.test(String(cols||''))?f.gte('sessions.session_date',HIDE_FROM):f;};
         return qb;
       }
       if(!col||!qb||typeof qb.select!=='function')return qb;

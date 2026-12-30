@@ -163,6 +163,7 @@ import tn.utm.fst.gestionpresence.nativeapp.core.model.ReportSummary
 import tn.utm.fst.gestionpresence.nativeapp.core.model.Student
 import tn.utm.fst.gestionpresence.nativeapp.core.model.TeachingSession
 import tn.utm.fst.gestionpresence.nativeapp.data.repository.RepositoryData
+import tn.utm.fst.gestionpresence.nativeapp.data.repository.S2_DAYS
 import tn.utm.fst.gestionpresence.nativeapp.feature.main.AppScreen
 import tn.utm.fst.gestionpresence.nativeapp.feature.main.MainUiState
 import tn.utm.fst.gestionpresence.nativeapp.feature.main.MainViewModel
@@ -474,7 +475,7 @@ private fun tabOf(screen: AppScreen): AppScreen = when (screen) {
     AppScreen.ATTENDANCE -> AppScreen.SESSIONS
     AppScreen.MAKEUP -> AppScreen.HOME
     AppScreen.STUDENT_DETAIL -> AppScreen.STUDENTS
-    AppScreen.CLASSES, AppScreen.TIMETABLE, AppScreen.TEACHERS, AppScreen.REPORTS, AppScreen.ADMIN, AppScreen.ACCOUNT, AppScreen.STATS, AppScreen.S2_ADMIN, AppScreen.SWAP, AppScreen.EXPORT, AppScreen.ACCOUNTS, AppScreen.REPORT_PDF, AppScreen.S1_CONFIG, AppScreen.HELP, AppScreen.NOTICES -> AppScreen.MORE
+    AppScreen.CLASSES, AppScreen.TIMETABLE, AppScreen.TEACHERS, AppScreen.REPORTS, AppScreen.ADMIN, AppScreen.ACCOUNT, AppScreen.STATS, AppScreen.S2_ADMIN, AppScreen.SWAP, AppScreen.EXPORT, AppScreen.ACCOUNTS, AppScreen.REPORT_PDF, AppScreen.S1_CONFIG, AppScreen.S2_TEACHERS, AppScreen.HELP, AppScreen.NOTICES -> AppScreen.MORE
     else -> screen
 }
 
@@ -482,7 +483,7 @@ private fun backOf(screen: AppScreen): AppScreen? = when (screen) {
     AppScreen.ATTENDANCE -> AppScreen.SESSIONS
     AppScreen.MAKEUP -> AppScreen.HOME
     AppScreen.STUDENT_DETAIL -> AppScreen.STUDENTS
-    AppScreen.CLASSES, AppScreen.TIMETABLE, AppScreen.TEACHERS, AppScreen.REPORTS, AppScreen.ADMIN, AppScreen.ACCOUNT, AppScreen.STATS, AppScreen.S2_ADMIN, AppScreen.SWAP, AppScreen.EXPORT, AppScreen.ACCOUNTS, AppScreen.REPORT_PDF, AppScreen.S1_CONFIG, AppScreen.HELP, AppScreen.NOTICES -> AppScreen.MORE
+    AppScreen.CLASSES, AppScreen.TIMETABLE, AppScreen.TEACHERS, AppScreen.REPORTS, AppScreen.ADMIN, AppScreen.ACCOUNT, AppScreen.STATS, AppScreen.S2_ADMIN, AppScreen.SWAP, AppScreen.EXPORT, AppScreen.ACCOUNTS, AppScreen.REPORT_PDF, AppScreen.S1_CONFIG, AppScreen.S2_TEACHERS, AppScreen.HELP, AppScreen.NOTICES -> AppScreen.MORE
     else -> null
 }
 
@@ -538,6 +539,7 @@ private fun MainShell(fullState: MainUiState, viewModel: MainViewModel) {
                         AppScreen.ACCOUNTS -> AccountsScreen(state, viewModel)
                         AppScreen.REPORT_PDF -> ReportPdfScreen(state)
                         AppScreen.S1_CONFIG -> S1ConfigScreen(state, viewModel)
+                        AppScreen.S2_TEACHERS -> S2TeachersScreen(state, viewModel)
                         AppScreen.HELP -> HelpScreen()
                         AppScreen.NOTICES -> NoticesEditorScreen(viewModel)
                         AppScreen.MAKEUP -> MakeupScreen(state, viewModel)
@@ -1936,7 +1938,7 @@ private fun StatsScreen(state: MainUiState) {
                 if (!data.onlyLpc3() && !data.s1Hidden) Segmented(listOf("S1" to "Semestre 1", "S2" to "Semestre 2"), sem) { sem = it }
                 ChipRow(listOf("all" to "Toutes") + data.classNames().map { it to it }, cls) { cls = it }
                 ChipRow(listOf("" to "Tous les intervenants") + data.teacherNames.entries.sortedBy { it.value }.map { it.key to shortName(it.value) }, teacher) { teacher = it }
-                ChipRow(listOf("" to "Toutes les manipulations") + (1..6).map { "M$it" to "M$it" }, manip) { manip = it }
+                ChipRow(listOf("" to "Toutes les manipulations") + data.manipCodes.map { it to it }, manip) { manip = it }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(from, { from = it.trim().take(10) }, label = { Text("Du (AAAA-MM-JJ)") }, singleLine = true, modifier = Modifier.weight(1f))
                     OutlinedTextField(to, { to = it.trim().take(10) }, label = { Text("Au") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -2023,10 +2025,12 @@ private fun MoreScreen(state: MainUiState, viewModel: MainViewModel) {
         add(Triple(AppScreen.REPORT_PDF, "Rapport de présence (PDF)", Icons.Default.Assessment))
         add(Triple(AppScreen.EXPORT, "Exports (Excel, sauvegardes)", Icons.Default.Assessment))
         if (state.isAdmin) add(Triple(AppScreen.ACCOUNTS, "Comptes enseignants", Icons.Default.AdminPanelSettings))
-        if (state.isAdmin) add(Triple(AppScreen.S1_CONFIG, "Intervenants S1 par jour", Icons.Default.Groups))
+        add(Triple(AppScreen.S2_TEACHERS, "Intervenants S2 par jour", Icons.Default.Groups))
+        // Le S1 n'apparaît que dans « Archives S1 ».
+        if (state.isAdmin && state.data?.s1Hidden != true) add(Triple(AppScreen.S1_CONFIG, "Intervenants S1 par jour (archives)", Icons.Default.Groups))
         if (state.isAdmin || "notices.edit" in perms) add(Triple(AppScreen.NOTICES, "Avis officiels (modifier)", Icons.Default.Campaign))
         add(Triple(AppScreen.HELP, "Aide", Icons.Default.School))
-        if (state.isAdmin) add(Triple(AppScreen.SWAP, "Permuter des enseignants", Icons.Default.Groups))
+        if (state.isAdmin && state.data?.s1Hidden != true) add(Triple(AppScreen.SWAP, "Permuter des enseignants", Icons.Default.Groups))
         add(Triple(AppScreen.CLASSES, "Classes et groupes", Icons.Default.Groups))
         add(Triple(AppScreen.TIMETABLE, "Emploi du temps", Icons.Default.EventAvailable))
         add(Triple(AppScreen.TEACHERS, "Enseignants", Icons.Default.School))
@@ -2117,8 +2121,10 @@ private fun ClassesScreen(state: MainUiState, viewModel: MainViewModel) {
                     OutlinedTextField(classNumber, { classNumber = it.filter(Char::isDigit) }, label = { Text("Classe") }, modifier = Modifier.weight(1f))
                     OutlinedTextField(groupNumber, { groupNumber = it.filter(Char::isDigit) }, label = { Text("Groupe") }, modifier = Modifier.weight(1f))
                 }
-                OutlinedTextField(day, { day = it }, label = { Text("Jour") }, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Au S2, le jour et l'horaire viennent des créneaux (Gestion du S2 → Créneaux).
+                if (state.data?.s1Hidden == true) Text("Jour et horaire : ceux du S2 (Gestion du S2 → Créneaux).", color = Uphf.Muted, style = MaterialTheme.typography.bodySmall)
+                else OutlinedTextField(day, { day = it }, label = { Text("Jour") }, modifier = Modifier.fillMaxWidth())
+                if (state.data?.s1Hidden != true) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(start, { start = it }, label = { Text("Début HH:mm") }, modifier = Modifier.weight(1f))
                     OutlinedTextField(end, { end = it }, label = { Text("Fin HH:mm") }, modifier = Modifier.weight(1f))
                 }
@@ -2155,6 +2161,22 @@ private fun ClassCard(item: AcademicClass, admin: Boolean, viewModel: MainViewMo
 
 @Composable
 private fun TimetableScreen(state: MainUiState) {
+    val data = state.data
+    if (data?.s1Hidden == true) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { SectionHeader("Emploi du temps du S2", "Un créneau par classe, avec les intervenants du jour") }
+            items(data.s2.slots) { slot ->
+                InfoCard(accent = Uphf.Teal) {
+                    Text("${S2_DAYS[slot.weekday]} · ${slot.start}–${slot.end}", style = MaterialTheme.typography.titleMedium, color = Uphf.Title)
+                    Text("${slot.className} · G1 à G${slot.groups}", color = Uphf.Teal, fontWeight = FontWeight.SemiBold)
+                    val who = data.s2.teachers.filter { it.weekday == slot.weekday }.map { shortName(data.teacher(it.teacherId)) }.sorted()
+                    Text(who.joinToString(" · ").ifBlank { "Intervenants à définir" }, color = Uphf.Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (data.s2.slots.isEmpty()) item { EmptyState("Aucun créneau S2.") }
+        }
+        return
+    }
     val rows = state.data?.classes.orEmpty().filter { it.day != null || it.startTime != null }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { SectionHeader("Emploi du temps", "Créneaux des groupes") }
@@ -2170,15 +2192,25 @@ private fun TimetableScreen(state: MainUiState) {
 
 @Composable
 private fun TeachersScreen(state: MainUiState) {
-    val names = state.data?.teacherNames.orEmpty().entries.sortedBy { it.value }
+    val data = state.data
+    val names = data?.teacherNames.orEmpty().entries.sortedBy { it.value }
+    val s2 = data?.s1Hidden == true
+    val byTeacher = data?.s2?.teachers.orEmpty().groupBy { it.teacherId }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { SectionHeader("Enseignants", "${names.size} enseignant(s)") }
-        items(names) { (_, name) ->
+        item { SectionHeader(if (s2) "Enseignants du S2" else "Enseignants", if (s2) "${byTeacher.size} intervenant(s) au S2" else "${names.size} enseignant(s)") }
+        items(if (s2) names.sortedBy { if (it.key in byTeacher) 0 else 1 } else names, key = { it.key }) { (id, name) ->
             InfoCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(38.dp).clip(CircleShape).background(Uphf.OchreSoft), contentAlignment = Alignment.Center) { Text(initials(shortName(name)), color = Uphf.Ochre, fontWeight = FontWeight.Bold) }
                     Spacer(Modifier.width(12.dp))
-                    Text(name, fontWeight = FontWeight.SemiBold, color = Uphf.Title)
+                    Column {
+                        Text(name, fontWeight = FontWeight.SemiBold, color = Uphf.Title)
+                        if (s2) {
+                            val l = byTeacher[id].orEmpty().sortedBy { it.weekday }
+                            if (l.isEmpty()) Text("Aucun jour au S2", color = Uphf.Muted, style = MaterialTheme.typography.bodySmall)
+                            l.forEach { x -> Text("${S2_DAYS[x.weekday]} — ${if (x.codes.isEmpty()) "manipulation à définir" else x.codes.joinToString(" + ")}", color = if (x.codes.isEmpty()) Uphf.Ochre else Uphf.Teal, style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
                 }
             }
         }
@@ -2297,7 +2329,8 @@ private fun screenTitle(screen: AppScreen): String = when (screen) {
     AppScreen.EXPORT -> "Exports"
     AppScreen.ACCOUNTS -> "Comptes enseignants"
     AppScreen.REPORT_PDF -> "Rapport PDF"
-    AppScreen.S1_CONFIG -> "Intervenants S1"
+    AppScreen.S1_CONFIG -> "Intervenants S1 (archives)"
+    AppScreen.S2_TEACHERS -> "Intervenants S2"
     AppScreen.HELP -> "Aide"
     AppScreen.NOTICES -> "Avis officiels"
     AppScreen.STATS -> "Statistiques"

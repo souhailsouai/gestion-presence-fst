@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -74,6 +75,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import tn.utm.fst.gestionpresence.nativeapp.data.repository.S2DayTeacher
+import tn.utm.fst.gestionpresence.nativeapp.data.repository.S2Mode
 import tn.utm.fst.gestionpresence.nativeapp.feature.main.MainViewModel
 import tn.utm.fst.gestionpresence.nativeapp.feature.s2.ClassSlot
 import tn.utm.fst.gestionpresence.nativeapp.feature.s2.DAY_LABEL
@@ -180,8 +183,8 @@ fun S2AdminScreen(state: tn.utm.fst.gestionpresence.nativeapp.feature.main.MainU
                 run(if (moved.isEmpty()) "Créneaux enregistrés." else "Créneaux enregistrés. Nouvel horaire appliqué aux séances à venir de ${moved.joinToString()}.", moved.isNotEmpty()) { viewModel.s2.saveSlots(rows); null } } }
                 item { GridEditor(s) { cls, cells -> run(if (cells.isEmpty()) "Déroulement automatique rétabli pour $cls." else "Grille de $cls enregistrée : elle s’appliquera à la prochaine génération ou au prochain recalcul.", false) { viewModel.s2.saveGrid(cls, cells); null } } } }
             "postes" -> {
-                item { StationsEditor(s, { day -> viewModel.s2.stationsFromS1(day) }) { rows -> run("Enseignants enregistrés. Pensez à recalculer le planning.", false) { viewModel.s2.saveStations(rows); null } } }
-                item { RecapIntervenants(s) { rows -> run("Intervenants enregistrés. Pensez à recalculer le planning.", false) { viewModel.s2.saveStations(rows); null } } }
+                item { StationsEditor(s, if (viewModel.s1Hidden()) null else { day -> viewModel.s2.stationsFromS1(day) }) { rows -> run("Enseignants enregistrés. Pensez à recalculer le planning.", false) { viewModel.s2.saveStations(rows); null } } }
+                item { IntervenantsEditor(s, canEdit = canAdmin || "planning.stations" in s.myPerms, onSave = { rows, replan -> run(null, true) { saveIntervenants(viewModel, s, rows, replan) } }) }
             }
             "manips" -> item { ManipsEditor(s) { rows -> run("Manipulations enregistrées : les PDF et les cahiers reprennent les nouveaux intitulés.", false) { viewModel.s2.saveManips(rows); null } } }
             "historique" -> item { HistoryPanel(viewModel) }
@@ -483,7 +486,7 @@ private fun GridEditor(s: S2Snapshot, onSave: (String, Map<Pair<Int, Int>, Strin
 /* ---------------- Enseignants par jour et manipulation ---------------- */
 
 @Composable
-private fun StationsEditor(s: S2Snapshot, fromS1: suspend (Int) -> List<Station>, onSave: (List<Station>) -> Unit) {
+private fun StationsEditor(s: S2Snapshot, fromS1: (suspend (Int) -> List<Station>)?, onSave: (List<Station>) -> Unit) {
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf<String?>(null) }
     val days = s.slots.filter { it.active }.map { it.weekday }.distinct().sorted().ifEmpty { listOf(1, 4, 5) }
@@ -516,7 +519,8 @@ private fun StationsEditor(s: S2Snapshot, fromS1: suspend (Int) -> List<Station>
         val dup = edits.filter { it.weekday == day && it.teacherId != null }.groupBy { it.teacherId }.filter { it.value.size > 1 }
         if (dup.isNotEmpty()) Text("Attention : un enseignant est affecté à plusieurs manipulations le ${DAY_LABEL[day]}.", color = Uphf.Bad)
         info?.let { Text(it, color = Uphf.Teal, style = MaterialTheme.typography.bodySmall) }
-        OutlinedButton(onClick = {
+        // Seulement dans « Archives S1 ».
+        if (fromS1 != null) OutlinedButton(onClick = {
             scope.launch {
                 info = runCatching { fromS1(day) }.fold({ sug ->
                     sug.forEach { x -> val cur = edits.firstOrNull { it.weekday == x.weekday && it.code == x.code }; upsert(edits, (cur ?: x).copy(teacherId = x.teacherId)) }
@@ -530,55 +534,110 @@ private fun StationsEditor(s: S2Snapshot, fromS1: suspend (Int) -> List<Station>
     }
 }
 
-/** « Intervenants par jour » (comme au S1) : une ligne par enseignant, une colonne par jour, sa manipulation. */
+/** Enregistre les intervenants, puis recalcule le planning si demandé. */
+private suspend fun saveIntervenants(viewModel: MainViewModel, s: S2Snapshot, rows: List<S2DayTeacher>, replan: Boolean): String {
+    val changed = viewModel.s2.saveIntervenants(s, rows)
+    val done = "Intervenants du S2 enregistrés."
+    return if (changed && replan && s.sessionCount > 0) "$done\n${viewModel.s2.replan(s.settings.startDate, force = false)}" else done
+}
+
+/** « Intervenants par jour » du S2 : les enseignants de chaque jour, et leur manipulation quand elle est donnée (« À définir » sinon). */
 @Composable
-private fun RecapIntervenants(s: S2Snapshot, onSave: (List<Station>) -> Unit) {
+private fun IntervenantsEditor(s: S2Snapshot, canEdit: Boolean, onSave: (List<S2DayTeacher>, Boolean) -> Unit) {
     val days = s.slots.filter { it.active }.map { it.weekday }.distinct().sorted().ifEmpty { listOf(1, 4, 5) }
-    val codes = s.manips.filter { it.active }.map { it.code }
-    // choix[enseignant to jour] = code de la manipulation
-    val pick = remember(s) { mutableStateMapOf<Pair<String, Int>, String>().apply { s.stations.filter { it.code in codes }.sortedByDescending { manipNo(it.code) }.forEach { st -> st.teacherId?.let { put(it to st.weekday, st.code) } } } }
-    // Un enseignant sur plusieurs manipulations le même jour (ex. séries) : affiché tel quel, modifiable dans les fiches du jour.
-    val multi = s.stations.filter { it.teacherId != null && it.code in codes }.groupBy { it.teacherId!! to it.weekday }.filterValues { it.size > 1 }.mapValues { (_, l) -> l.map { it.code }.sortedBy(::manipNo) }
-    var err by remember { mutableStateOf<String?>(null) }
-    Panel("Intervenants par jour", "Comme au S1 : la manipulation de chaque enseignant, jour par jour. Touchez une case pour la changer.") {
-        val missing = days.flatMap { d -> codes.filter { c -> pick.none { it.key.second == d && it.value == c } }.map { "${DAY_LABEL[d]} $it" } }
-        Text(if (missing.isEmpty()) "Toutes les manipulations ont un enseignant." else "Sans enseignant : ${missing.joinToString(", ")}", color = if (missing.isEmpty()) Uphf.Teal else Uphf.Ochre, style = MaterialTheme.typography.bodySmall)
-        Row(Modifier.fillMaxWidth()) {
-            Text("Intervenant", fontWeight = FontWeight.Bold, color = Uphf.Title, modifier = Modifier.weight(1.6f))
-            days.forEach { d -> Text(DAY_LABEL[d].orEmpty(), fontWeight = FontWeight.Bold, color = Uphf.Title, modifier = Modifier.weight(1f)) }
+    val manips = s.manips.filter { it.active }
+    val rows = remember(s) { mutableStateListOf<S2DayTeacher>().apply {
+        addAll(s.dayTeachers.map { (d, t) -> S2DayTeacher(s.space, d, t, s.stations.filter { it.weekday == d && it.teacherId == t && manips.any { m -> m.code == it.code } }.map { it.code }.sortedBy(::manipNo)) })
+    } }
+    val nameOf = { id: String -> s.teachers.firstOrNull { it.id == id }?.name ?: "—" }
+    var ask by remember { mutableStateOf(false) }
+    val conflicts = S2Mode.conflicts(rows)
+    val stationsNow = rows.flatMap { r -> r.codes.map { Triple(r.weekday, it, r.teacherId) } }.toSet()
+    val stationsBefore = s.stations.filter { st -> st.teacherId != null && manips.any { it.code == st.code } }.map { Triple(it.weekday, it.code, it.teacherId!!) }.toSet()
+    val dirty = stationsNow != stationsBefore || rows.map { it.weekday to it.teacherId }.toSet() != s.dayTeachers
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Panel("Intervenants par jour", "Choisissez les enseignants de chaque jour. La manipulation peut rester « À définir » tant qu’elle n’est pas donnée.") {
+            val none = rows.count { it.codes.isEmpty() }
+            Text(if (rows.isNotEmpty() && none == 0) "Chaque intervenant a sa manipulation." else "$none intervenant(s) sans manipulation.", color = if (none == 0) Uphf.Teal else Uphf.Ochre)
+            if (conflicts.isNotEmpty()) Text("Une manipulation ne peut avoir qu’un intervenant par jour : ${conflicts.joinToString(", ")}.", color = Uphf.Bad)
         }
-        s.teachers.sortedBy { it.name }.forEach { t ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(t.name, color = Uphf.Text, style = MaterialTheme.typography.bodySmall, maxLines = 2, modifier = Modifier.weight(1.6f))
-                days.forEach { d ->
-                    var open by remember(t.id, d) { mutableStateOf(false) }
-                    val several = multi[t.id to d]
-                    if (several != null) Text(several.joinToString(" + "), color = Uphf.Teal, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(2.dp)) else
-                    Box(Modifier.weight(1f).padding(2.dp)) {
-                        val cur = pick[t.id to d]
-                        OutlinedButton(onClick = { open = true }, shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(horizontal = 4.dp), modifier = Modifier.fillMaxWidth()) {
-                            Text(cur ?: "—", color = if (cur == null) Uphf.Muted else Uphf.Teal, fontWeight = FontWeight.Bold)
+        days.forEach { d ->
+            val list = rows.filter { it.weekday == d }.sortedBy { nameOf(it.teacherId) }
+            val missing = manips.map { it.code }.filter { c -> list.none { c in it.codes } }
+            Panel("${DAY_LABEL[d]} · ${list.size} intervenant(s)", s.slots.filter { it.active && it.weekday == d }.joinToString(" · ") { it.className } +
+                if (missing.isEmpty()) "" else if (missing.size == manips.size) "\nManipulations à donner : toutes" else "\nManipulations à donner : ${missing.joinToString(", ")}") {
+                list.forEach { r ->
+                    var open by remember(r.teacherId, d) { mutableStateOf(false) }
+                    fun set(codes: List<String>) { val i = rows.indexOfFirst { it.weekday == d && it.teacherId == r.teacherId }; if (i >= 0) rows[i] = rows[i].copy(codes = codes) }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(nameOf(r.teacherId), color = Uphf.Title, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Box {
+                            val label = if (r.codes.isEmpty()) "À définir" else r.codes.joinToString(" + ")
+                            if (!canEdit) Text(label, color = if (r.codes.isEmpty()) Uphf.Ochre else Uphf.Teal, fontWeight = FontWeight.Bold)
+                            else OutlinedButton(onClick = { open = true }, shape = RoundedCornerShape(50)) { Text(label, color = if (r.codes.isEmpty()) Uphf.Ochre else Uphf.Teal, fontWeight = FontWeight.Bold) }
+                            DropdownMenu(open, { open = false }) {
+                                DropdownMenuItem(text = { Text("À définir") }, onClick = { open = false; set(emptyList()) })
+                                manips.forEach { m -> DropdownMenuItem(text = { Text(m.code + (m.title?.let { " — $it" } ?: "")) }, onClick = { open = false; set(listOf(m.code)) }) }
+                            }
                         }
-                        DropdownMenu(open, { open = false }) {
-                            DropdownMenuItem(text = { Text("—") }, onClick = { open = false; pick.remove(t.id to d) })
-                            codes.forEach { c -> DropdownMenuItem(text = { Text(c + (s.manips.firstOrNull { it.code == c }?.title?.let { " — $it" } ?: "")) }, onClick = { open = false; pick[t.id to d] = c }) }
+                        if (canEdit) androidx.compose.material3.IconButton(onClick = { rows.removeAll { it.weekday == d && it.teacherId == r.teacherId } }) {
+                            Icon(Icons.Default.Close, contentDescription = "Retirer ${nameOf(r.teacherId)} du ${DAY_LABEL[d]?.lowercase()}", tint = Uphf.Muted)
+                        }
+                    }
+                }
+                if (list.isEmpty()) Text("Aucun intervenant.", color = Uphf.Muted)
+                if (canEdit) {
+                    var add by remember(d) { mutableStateOf(false) }
+                    Box {
+                        TextButton(onClick = { add = true }) { Text("Ajouter un intervenant") }
+                        DropdownMenu(add, { add = false }) {
+                            s.teachers.filter { t -> list.none { it.teacherId == t.id } }.sortedBy { it.name }.forEach { t ->
+                                DropdownMenuItem(text = { Text(t.name) }, onClick = { add = false; rows += S2DayTeacher(s.space, d, t.id) })
+                            }
                         }
                     }
                 }
             }
         }
-        err?.let { Text(it, color = Uphf.Bad) }
-        Button(onClick = {
-            val dup = days.flatMap { d -> codes.mapNotNull { c -> pick.count { it.key.second == d && it.value == c && it.key !in multi }.takeIf { it > 1 }?.let { "${DAY_LABEL[d]} $c" } } }
-            if (dup.isNotEmpty()) { err = "Une manipulation ne peut avoir qu’un enseignant par jour : ${dup.joinToString(", ")}"; return@Button }
-            err = null
-            onSave(days.flatMap { d -> codes.map { c ->
-                val old = s.stations.firstOrNull { it.weekday == d && it.code == c }
-                val keep = multi.entries.firstOrNull { it.key.second == d && c in it.value }?.key?.first
-                Station(d, c, keep ?: pick.entries.firstOrNull { it.key.second == d && it.value == c && it.key !in multi }?.key?.first, old?.room)
-            } })
-        }, shape = RoundedCornerShape(50), colors = ButtonDefaults.buttonColors(containerColor = Uphf.Teal), modifier = Modifier.fillMaxWidth()) {
+        if (canEdit) Button(onClick = { if (stationsNow != stationsBefore && s.sessionCount > 0) ask = true else onSave(rows.toList(), false) }, enabled = dirty && conflicts.isEmpty(), shape = RoundedCornerShape(50),
+            colors = ButtonDefaults.buttonColors(containerColor = Uphf.Teal), modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Save, null); Spacer(Modifier.width(8.dp)); Text("Enregistrer les intervenants")
+        }
+    }
+    if (ask) AlertDialog(onDismissRequest = { ask = false }, title = { Text("Recalculer le planning ?") },
+        text = { Text("Les manipulations ont changé. Le recalcul met les enseignants dans le planning du S2 ; une sauvegarde est faite avant et les séances verrouillées ou déjà ouvertes sont conservées.") },
+        confirmButton = { TextButton(onClick = { ask = false; onSave(rows.toList(), true) }) { Text("Enregistrer et recalculer") } },
+        dismissButton = { TextButton(onClick = { ask = false; onSave(rows.toList(), false) }) { Text("Enregistrer seulement") } }, containerColor = Uphf.Surface)
+}
+
+/** Plus → « Intervenants S2 par jour ». */
+@Composable
+fun S2TeachersScreen(state: tn.utm.fst.gestionpresence.nativeapp.feature.main.MainUiState, viewModel: MainViewModel) {
+    val scope = rememberCoroutineScope()
+    var snap by remember { mutableStateOf<S2Snapshot?>(null) }
+    var notice by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val section = state.data?.mySpaces?.singleOrNull()
+    // Un enseignant ne lit que son propre profil : les autres noms viennent de l'annuaire déjà chargé.
+    fun withNames(s: S2Snapshot): S2Snapshot { val known = s.teachers.map { it.id }.toSet()
+        return s.copy(teachers = s.teachers + s.dayTeachers.map { it.second }.distinct().filter { it !in known }.map { id -> tn.utm.fst.gestionpresence.nativeapp.feature.s2.Teacher(id, state.data?.teacherNames?.get(id) ?: "—") }) }
+    LaunchedEffect(section) {
+        section?.let { viewModel.s2.openSection(it) }
+        try { snap = withNames(viewModel.s2.load()) } catch (e: CancellationException) { throw e } catch (e: Throwable) { notice = true to (e.message ?: "Chargement impossible.") }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        notice?.let { (err, m) -> item { Text(m, color = if (err) Uphf.Bad else Uphf.Teal) } }
+        if (busy) item { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = Uphf.Teal, trackColor = Uphf.TealSoft) }
+        val s = snap
+        if (s == null) { if (notice == null) item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Uphf.Teal) } } }
+        else item {
+            IntervenantsEditor(s, canEdit = state.isAdmin || s.isSuper || s.myRoles[s.space] == "admin" || "planning.stations" in s.myPerms) { rows, replan ->
+                scope.launch {
+                    busy = true
+                    try { notice = false to saveIntervenants(viewModel, s, rows, replan); snap = withNames(viewModel.s2.load()); viewModel.reloadData() }
+                    catch (e: CancellationException) { throw e } catch (e: Throwable) { notice = true to (e.message ?: "Enregistrement refusé.") } finally { busy = false }
+                }
+            }
         }
     }
 }
@@ -891,7 +950,7 @@ private fun SharePanel(s: S2Snapshot, onChoose: (String, String) -> Unit) {
     val pairs = sharePairs(s).filter { it.second.size > 1 }
     if (pairs.isEmpty()) return
     var pending by remember { mutableStateOf<Triple<String, String, String>?>(null) }
-    Panel("Partage des jours entre classes", "Deux classes d’un même jour alternent chaque semaine, ou font toutes leurs séances l’une après l’autre comme au S1. Changer de choix recalcule le planning (sauvegarde faite avant).") {
+    Panel("Partage des jours entre classes", "Deux classes d’un même jour alternent chaque semaine, ou font toutes leurs séances l’une après l’autre. Changer de choix recalcule le planning (sauvegarde faite avant).") {
         pairs.forEach { (key, l) ->
             val names = l.map { it.className }; val bloc = l.first().mode == "bloc"
             Text("${DAY_LABEL[l.first().weekday]} — ${names.joinToString(" et ")}", fontWeight = FontWeight.Bold, color = Uphf.Title)
@@ -899,7 +958,7 @@ private fun SharePanel(s: S2Snapshot, onChoose: (String, String) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!bloc, { if (bloc) pending = Triple(key, "alternance", names.joinToString(" et ")) }, label = { Text("Semaine par semaine") },
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Uphf.Teal, selectedLabelColor = Uphf.OnTeal))
-                FilterChip(bloc, { if (!bloc) pending = Triple(key, "bloc", names.joinToString(" et ")) }, label = { Text("Comme au S1") },
+                FilterChip(bloc, { if (!bloc) pending = Triple(key, "bloc", names.joinToString(" et ")) }, label = { Text("L’une après l’autre") },
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Uphf.Teal, selectedLabelColor = Uphf.OnTeal))
             }
         }
@@ -908,7 +967,7 @@ private fun SharePanel(s: S2Snapshot, onChoose: (String, String) -> Unit) {
         AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text(label) },
-            text = { Text((if (mode == "bloc") "Toutes les séances de la première classe, puis celles de la seconde (comme au S1)." else "Une semaine chacune, à tour de rôle.") + "\n\nLe planning sera recalculé à partir du ${f(s.settings.startDate)} ; une sauvegarde est faite avant.") },
+            text = { Text((if (mode == "bloc") "Toutes les séances de la première classe, puis celles de la seconde." else "Une semaine chacune, à tour de rôle.") + "\n\nLe planning sera recalculé à partir du ${f(s.settings.startDate)} ; une sauvegarde est faite avant.") },
             confirmButton = { TextButton(onClick = { pending = null; onChoose(key, mode) }) { Text("Continuer") } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text("Annuler") } }
         )

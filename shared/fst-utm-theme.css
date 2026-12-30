@@ -1018,3 +1018,45 @@ body,#app-container,.content,#fst-main,#fst-main.content{background:var(--o-bg)!
 #fst-topbar #fst-sidebar-toggle,#fst-topbar #fst-sidebar-toggle .fst-icon{color:#fff!important;background:transparent!important}
 #fst-topbar .current-user-pill{background:rgba(255,255,255,.12)!important;color:#fff!important;border-color:rgba(255,255,255,.25)!important}
 #fst-topbar #fst-mobile-brand,#fst-topbar #fst-mobile-brand *:not(img){color:#fff!important}
+/* V59 — S2 partout : la configuration des intervenants du S1 n'apparaît que dans les archives. */
+body[data-s1-hidden="1"] #v21-intervenants-config{display:none!important}
+.v59-config{padding:18px;margin-top:26px}
+.v33-view .v59-config{margin-top:16px}
+.v59-h{margin:0 0 6px}
+.v59-p{color:var(--u-muted,#5d6b7a);margin:0 0 12px}
+.v59-counts{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.v59-count{padding:6px 12px;border-radius:999px;background:var(--u-teal-soft,#e6f1f3);color:var(--u-title,#1f3550);font-size:.9rem}
+.v59-status{margin:0 0 12px;padding:8px 12px;border-radius:12px;font-size:.92rem;color:var(--u-title,#1f3550);background:#eef2f6}
+.v59-status:empty{display:none}
+.v59-status.ok{background:#e6f4ea}.v59-status.warn{background:#fff4e0}.v59-status.err{background:#fdeaea}
+.v59-cell{display:flex;align-items:center;gap:8px;min-width:150px}
+.v59-cell input{width:20px;height:20px;flex:none;accent-color:var(--u-teal,#1f6f8b)}
+.v59-cell select{flex:1;min-width:110px;max-width:220px;padding:6px 8px;border-radius:10px;border:1px solid #cfd8e3;background:#fff;color:inherit}
+.v59-cell select:disabled{opacity:.35}
+.v59-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.v59-off{color:var(--u-muted,#6b7787)}
+.v59-day.on{font-weight:700}
+.v59-chip{display:inline-block;margin:2px 4px 2px 0;padding:5px 11px;border-radius:999px;background:#fff4e0;color:#5b4320;font-size:.88rem}
+.v59-chip.set{background:var(--u-teal-soft,#e6f1f3);color:var(--u-title,#1f3550)}
+.v59-days{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-bottom:18px}
+.v59-daycard{padding:16px}.v59-daycard h3{margin:0}.v59-daycard p{margin:2px 0 8px;color:var(--u-muted,#5d6b7a)}
+.v59-daycard ul{list-style:none;margin:0;padding:0}
+.v59-daycard li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid rgba(15,40,70,.08)}
+.v59-daycard li b{font-weight:600;color:var(--u-muted,#5d6b7a);white-space:nowrap}
+/* L'ancien tableau du S1 (séances de session_plans) laisse la place à « Mon emploi du temps » du S2. */
+body[data-s1-hidden="1"] #v59-emploi~#emploi-content,body[data-s1-hidden="1"] #emploi .v22-sort-bar{display:none}
+.v59-config .v59-cell select{width:auto!important;flex:1 1 90px;min-width:90px;max-width:170px!important;text-overflow:ellipsis}
+#admin-timetable-table td:last-child{white-space:normal;min-width:220px}
+body[data-s1-hidden="1"] .fst-nav-group:has(>[data-tab="presence-lpc3"]):not(:has(>[data-tab]:not([data-tab="presence-lpc3"]))){display:none!important}
+@media(max-width:768px){
+  .v59-config{padding:14px}
+  .v59-config .v59-table thead{display:none}
+  .v59-config .table-responsive{overflow:visible}
+  #app-container .v59-config .v59-table,#app-container .v59-config .v59-table :is(tbody,tr,td){display:block;width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box}
+  .v59-table tr{padding:10px 0;border-bottom:1px solid rgba(15,40,70,.12)}
+  .v59-table td{border:0!important;padding:4px 10px!important}
+  #app-container .v59-config .v59-table td[data-label]{display:flex;align-items:center;gap:10px;white-space:normal}
+  .v59-config .v59-table td[data-label="Intervenant"]::before{display:none}
+  .v59-table td[data-label]::before{content:attr(data-label);flex:0 0 74px;font-size:.9rem;color:var(--u-muted,#5d6b7a)}
+  .v59-config .v59-cell{flex:1;min-width:0}.v59-config .v59-cell select{max-width:none!important}
+}
