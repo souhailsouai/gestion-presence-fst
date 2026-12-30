@@ -84,7 +84,6 @@ import tn.utm.fst.gestionpresence.nativeapp.feature.s2.Excluded
 import tn.utm.fst.gestionpresence.nativeapp.feature.s2.KIND_LABEL
 import tn.utm.fst.gestionpresence.nativeapp.feature.s2.S2Admin
 import tn.utm.fst.gestionpresence.nativeapp.feature.s2.S2Snapshot
-import tn.utm.fst.gestionpresence.nativeapp.feature.s2.S2_MIN
 import tn.utm.fst.gestionpresence.nativeapp.feature.s2.Station
 import tn.utm.fst.gestionpresence.nativeapp.feature.s2.Manip
 import tn.utm.fst.gestionpresence.nativeapp.feature.s2.ROT_MODELS
@@ -180,7 +179,7 @@ fun S2AdminScreen(state: tn.utm.fst.gestionpresence.nativeapp.feature.main.MainU
             "creneaux" -> { item { SlotsEditor(s) { rows ->
                 val moved = rows.filter { r -> s.slots.firstOrNull { it.className == r.className }?.let { it.start != r.start || it.end != r.end } == true }.map { it.className }
                 // Nouvel horaire : le serveur l'applique aux séances à venir (planning, appel, PDF) ; on recharge aussi l'accueil.
-                run(if (moved.isEmpty()) "Créneaux enregistrés." else "Créneaux enregistrés. Nouvel horaire appliqué aux séances à venir de ${moved.joinToString()}.", moved.isNotEmpty()) { viewModel.s2.saveSlots(rows); null } } }
+                run(if (moved.isEmpty()) "Créneaux enregistrés." else "Créneaux enregistrés. Nouvel horaire appliqué aux séances à venir de ${moved.joinToString()}.", true) { viewModel.s2.saveSlots(rows); if (moved.isEmpty()) replanMessage(viewModel, "Créneaux enregistrés.") else null } } }
                 item { GridEditor(s) { cls, cells -> run(if (cells.isEmpty()) "Déroulement automatique rétabli pour $cls." else "Grille de $cls enregistrée : elle s’appliquera à la prochaine génération ou au prochain recalcul.", false) { viewModel.s2.saveGrid(cls, cells); null } } } }
             "postes" -> {
                 item { StationsEditor(s, if (viewModel.s1Hidden()) null else { day -> viewModel.s2.stationsFromS1(day) }) { rows -> run("Enseignants enregistrés. Pensez à recalculer le planning.", false) { viewModel.s2.saveStations(rows); null } } }
@@ -197,7 +196,7 @@ fun S2AdminScreen(state: tn.utm.fst.gestionpresence.nativeapp.feature.main.MainU
                     SharePanel(s) { key, mode ->
                         run("Partage enregistré.", true) {
                             viewModel.s2.saveSlots(s.slots.map { if (it.pairKey == key) it.copy(mode = mode) else it })
-                            if (s.sessionCount > 0) viewModel.s2.replan(s.settings.startDate, force = false) else null
+                            replanMessage(viewModel, "Partage enregistré.")
                         }
                     }
                 }
@@ -410,8 +409,8 @@ private fun SlotsEditor(s: S2Snapshot, onSave: (List<ClassSlot>) -> Unit) {
         if (lack.isNotEmpty()) Text("Ajoutez la manipulation ${lack.joinToString()} (onglet Manipulations).", color = Uphf.Bad)
         if (rows.any { it.rotation != "rotation" } && s.manips.filter { it.active }.map { it.series.orEmpty().trim() }.distinct().size < 2)
             Text("Pour « alternance » ou « blocs », indiquez la série de chaque manipulation (onglet Manipulations).", color = Uphf.Ochre)
-        val badDate = rows.filter { it.firstDate != null && it.firstDate < S2_MIN }.map { it.className }
-        if (badDate.isNotEmpty()) Text("${badDate.joinToString()} : la première séance ne peut pas précéder le 11/01/2027.", color = Uphf.Bad)
+        val badDate = rows.filter { it.firstDate != null && it.firstDate < s.settings.startDate }.map { it.className }
+        if (badDate.isNotEmpty()) Text("${badDate.joinToString()} : la première séance ne peut pas précéder le début du S2 (${f(s.settings.startDate)}).", color = Uphf.Bad)
         val shrink = rows.filter { r -> s.members.any { it.className == r.className && it.status == "actif" && it.groupNo > (r.groupCount ?: s.settings.groupCount) } }.map { it.className }
         if (shrink.isNotEmpty()) Text("Après l’enregistrement, « Équilibrer » les groupes de ${shrink.joinToString()}.", color = Uphf.Ochre)
         val clash = rows.filter { it.active }.groupBy { it.pairKey }.filter { (_, l) -> l.map { it.weekday }.distinct().size > 1 }.keys
@@ -702,32 +701,66 @@ private fun upsert(list: MutableList<Station>, st: Station) {
 
 /* ---------------- Génération, fin du S2, versions ---------------- */
 
+/** La base recalcule le planning après un changement de date (V61) : on le relit et on dit le résultat. */
+private suspend fun replanMessage(viewModel: MainViewModel, done: String): String {
+    val n = viewModel.s2.load()
+    if (n.sessionCount == 0) return done
+    val short = n.slots.filter { it.active }.mapNotNull { c ->
+        val want = n.rotations[c.className]?.sessions ?: return@mapNotNull null
+        val have = n.sessionDates.count { it.first == c.className }
+        if (have < want) "${c.className} $have/$want" else null
+    }
+    val first = n.sessionDates.minOfOrNull { it.second }
+    return "$done Planning à jour" + (first?.let { " : première séance le ${f(it)}." } ?: ".") +
+        (if (short.isEmpty()) "" else "\nIl manque des séances avant la fin du S2 : ${short.joinToString()}.")
+}
+
+/** Date choisie dans un calendrier (AAAA-MM-JJ en interne, jj/mm/aaaa à l'écran). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun DateField(label: String, value: String, clearable: Boolean = false, onChange: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = { open = true }, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f)) {
+            Text(label, color = Uphf.Muted, modifier = Modifier.weight(1f)); Text(if (value.isBlank()) "Choisir" else f(value), color = Uphf.Title, fontWeight = FontWeight.Bold)
+        }
+        if (clearable && value.isNotBlank()) TextButton(onClick = { onChange("") }) { Text("Effacer") }
+    }
+    if (open) {
+        val millis = runCatching { LocalDate.parse(value).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+        val picker = androidx.compose.material3.rememberDatePickerState(initialSelectedDateMillis = millis)
+        androidx.compose.material3.DatePickerDialog(onDismissRequest = { open = false },
+            confirmButton = { TextButton(onClick = { open = false; picker.selectedDateMillis?.let { onChange(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()) } }) { Text("Choisir") } },
+            dismissButton = { TextButton(onClick = { open = false }) { Text("Annuler") } }) { androidx.compose.material3.DatePicker(state = picker) }
+    }
+}
+
 @Composable
 private fun GenerateTab(s: S2Snapshot, run: (String?, Boolean, suspend () -> String?) -> Unit, viewModel: MainViewModel) {
-    var from by rememberSaveable { mutableStateOf(maxOf(S2_MIN, s.settings.startDate)) }
-    var end by rememberSaveable { mutableStateOf(s.settings.endDate.orEmpty()) }
+    var from by rememberSaveable(s.settings.startDate) { mutableStateOf(s.settings.startDate) }
+    var end by rememberSaveable(s.settings.endDate) { mutableStateOf(s.settings.endDate.orEmpty()) }
     var confirmGen by remember { mutableStateOf(false) }
     var restore by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Panel("Générer ou recalculer le planning", "Les séances verrouillées et déjà passées sont conservées. Une sauvegarde est faite avant.") {
+        Panel("Générer ou recalculer le planning", "Les séances verrouillées, déjà ouvertes ou passées sont conservées. Une sauvegarde est faite avant.") {
             if (s.stations.none { it.teacherId != null }) Text("Aucun enseignant n’est encore affecté (onglet « Enseignants »).", color = Uphf.Ochre)
-            OutlinedTextField(from, { from = it.trim() }, label = { Text("À partir du (AAAA-MM-JJ)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            DateField("À partir du", from) { from = it }
             Button(onClick = { confirmGen = true }, enabled = runCatching { LocalDate.parse(from); true }.getOrDefault(false),
                 shape = RoundedCornerShape(50), colors = ButtonDefaults.buttonColors(containerColor = Uphf.Teal), modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.AutoFixHigh, null); Spacer(Modifier.width(8.dp)); Text(if (s.sessionCount == 0) "Générer le planning" else "Recalculer à partir de cette date")
             }
         }
-        Panel("Paramètres du semestre 2", "Comme l’onglet « Paramètres » du site. Pensez à recalculer le planning après un changement.") {
-            var start by rememberSaveable { mutableStateOf(s.settings.startDate) }
+        Panel("Paramètres du semestre 2", "Changer le début ou la fin recalcule tout de suite le planning (sauvegarde faite avant ; séances verrouillées ou déjà ouvertes conservées).") {
+            var start by rememberSaveable(s.settings.startDate) { mutableStateOf(s.settings.startDate) }
             var groups by rememberSaveable { mutableStateOf(s.settings.groupCount.toString()) }
             var mcount by rememberSaveable { mutableStateOf(s.settings.manipCount.toString()) }
-            OutlinedTextField(start, { start = it.trim() }, label = { Text("Début du S2 (AAAA-MM-JJ, au plus tôt 2027-01-11)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(end, { end = it.trim() }, label = { Text("Dernier jour (AAAA-MM-JJ, facultatif)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            DateField("Début du S2", start) { start = it }
+            DateField("Dernier jour (facultatif)", end, clearable = true) { end = it }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(groups, { groups = it.filter(Char::isDigit).take(2) }, label = { Text("Groupes") }, singleLine = true, modifier = Modifier.weight(1f))
                 OutlinedTextField(mcount, { mcount = it.filter(Char::isDigit).take(1) }, label = { Text("Manipulations") }, singleLine = true, modifier = Modifier.weight(1f))
             }
-            OutlinedButton(onClick = { run("Paramètres du S2 enregistrés.", false) { viewModel.s2.saveSettingsFull(start, end.ifBlank { null }, groups.toIntOrNull() ?: 0, mcount.toIntOrNull() ?: 0); null } },
+            OutlinedButton(onClick = { run(null, true) { viewModel.s2.saveSettingsFull(start, end.ifBlank { null }, groups.toIntOrNull() ?: 0, mcount.toIntOrNull() ?: 0); replanMessage(viewModel, "Paramètres du S2 enregistrés.") } },
                 shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth()) { Text("Enregistrer les paramètres") }
         }
         Panel("Versions", "Revenir à un planning enregistré.") {

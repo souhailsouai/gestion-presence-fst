@@ -6,7 +6,7 @@
 (function(root){
   'use strict';
   if(root.V48Maintenant)return;
-  const S2_START='2027-01-11';
+  const S2_START='2026-12-12'; // le début réel du S2 se choisit dans Semestre 2 → Paramètres
   const pad=n=>String(n).padStart(2,'0');
   const todayIso=()=>{if(root.V48_TODAY)return root.V48_TODAY;const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;};
   const nowHm=()=>{if(root.V48_NOW)return root.V48_NOW;const d=new Date();return `${pad(d.getHours())}:${pad(d.getMinutes())}`;};

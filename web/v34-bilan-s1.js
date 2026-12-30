@@ -11,7 +11,7 @@
   'use strict';
   const S1_START='2026-09-01',S1_END='2026-12-31';
   /* Le même bilan sert au S2 (V48) : seules la période et la source des manipulations changent. */
-  const WINDOWS={S1:[S1_START,S1_END],S2:['2027-01-11','2027-04-30']};
+  const WINDOWS={S1:[S1_START,S1_END],S2:['2026-12-12','2027-08-31']};
   const C={
     red:{fill:'FFC7CE',font:'9C0006'},orange:{fill:'FFEB9C',font:'9C5700'},green:{fill:'C6EFCE',font:'006100'},
     late:{fill:'FFF2CC',font:'7F6000'},head:{fill:'1F4E78',font:'FFFFFF'},title:{fill:'F3EFC8',font:'1F1F1F'}};

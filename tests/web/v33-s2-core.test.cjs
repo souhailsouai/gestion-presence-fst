@@ -19,10 +19,10 @@ test('rotation identique au S1 (G1 M1 au 1er passage, décalage de 1 ensuite)',(
   assert.equal(C.manipulationFor(6,2,6),'M1');
 });
 
-test('aucune séance avant le 11/01/2027, même si la date de début demandée est plus tôt',()=>{
+test('le début du S2 est libre (V61), mais jamais avant la fin du S1',()=>{
   const {sessions}=C.generatePlan({settings:Object.assign({},settings,{start_date:'2026-12-01'}),classSlots,stations,manipulations});
   assert.ok(sessions.length>0);
-  assert.ok(sessions.every(s=>s.session_date>='2027-01-11'));
+  assert.ok(sessions.every(s=>s.session_date>='2026-12-12'));
 });
 
 test('chaque groupe fait chaque manipulation une seule fois, enseignant du poste',()=>{

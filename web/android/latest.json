@@ -1,6 +1,6 @@
 {
-  "version": "2.33.0",
-  "notes": "Toute l'application est au S2 : intervenants par jour (manipulation « à définir » tant qu'elle n'est pas donnée), classes, étudiants, enseignants et emploi du temps du S2. Le S1 reste dans « Archives S1 » (Administration). Si votre application est antérieure à la 2.30.0 : une seule fois, désinstallez d'abord « Présence FST », puis installez la nouvelle depuis le site (souhailsouai.github.io/gestion-presence-fst/android). Vos présences et notes restent sur le serveur.",
+  "version": "2.34.0",
+  "notes": "Le début du S2 se choisit librement dans un calendrier, et le planning se recalcule tout seul quand vous changez le début, la fin ou la première séance d'une classe. Si votre application est antérieure à la 2.30.0 : une seule fois, désinstallez d'abord « Présence FST », puis installez la nouvelle depuis le site (souhailsouai.github.io/gestion-presence-fst/android). Vos présences et notes restent sur le serveur.",
   "apk": "Presence-FST.apk",
-  "size": 3527265
+  "size": 3549437
 }

@@ -342,7 +342,7 @@ fun HelpScreen() {
     val topics = listOf(
         "Faire l’appel" to "Séances → touchez la séance → choisissez Présent, Absent, Retard ou Justifié pour chaque étudiant (« Tous présents » pour aller vite) → « Enregistrer l’appel ». Touchez le nom d’un étudiant pour ajouter un commentaire ou une note.",
         "Rattrapage" to "Sur une absence enregistrée, touchez « Marquer rattrapé » et choisissez la date : l’absence compte alors comme une présence. On peut l’annuler depuis la fiche de l’étudiant.",
-        "Semestre 2" to "Planning → « Par classe » ou « Mes créneaux ». Le S2 commence le 11/01/2027 et se termine le 30/04/2027, de 13h45 à 16h45. Le S1 se consulte dans Administration → Archives S1 (administrateur).",
+        "Semestre 2" to "Planning → « Par classe » ou « Mes créneaux ». Le début, la fin et la première séance de chaque classe se règlent dans Gestion du S2 ; le planning se recalcule tout seul. Le S1 se consulte dans Administration → Archives S1 (administrateur).",
         "Intervenants du S2" to "Plus → Intervenants S2 par jour : les enseignants de chaque jour, puis leur manipulation dès qu’elle est donnée. Le planning se recalcule ensuite.",
         "Dates et semaines exclues (S2)" to "Plus → Gestion du S2 → Dates exclues. Touchez une semaine pour l’exclure ; le planning est recalculé automatiquement à partir de cette date. Les séances verrouillées ne bougent pas.",
         "Une case vide n’est pas une absence" to "Seuls les appels enregistrés comptent. Taux de présence = (présents + retards) / appels enregistrés.",

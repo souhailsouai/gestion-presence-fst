@@ -28,7 +28,7 @@
     for(const s of slots){if(s.active===false)continue;const k=`${s.space_id}|${s.class_name}`;slot.set(k,s);groups.set(k,Number(s.group_count)||def.get(s.space_id)||5);}
     for(const c of classes){const sp=c.space_id||DEF;byId.set(String(c.id),{id:c.id,name:String(c.name||''),space:sp});if(!c.deleted_at)byName.set(`${sp}|${c.name}`,c.id);}
     for(const m of members)member.set(String(m.student_id),m);
-    return {byId,byName,slot,groups,member};
+    return {byId,byName,slot,groups,member,start:new Map(settings.map(s=>[s.space_id,s.start_date]))};
   }
   const split=name=>{const m=/^(.+)-G(\d+)$/.exec(String(name||''));return m?{base:m[1],group:Number(m[2])}:{base:String(name||''),group:null};};
   const isLpc3=name=>/^LPC3\b/i.test(String(name||''));
@@ -88,12 +88,14 @@
     if(loading)return loading;
     loading=(async()=>{
       const [classes,slots,settings,members]=await Promise.all([all(from,'classes','id,name,space_id,deleted_at'),all(from,'v33_s2_class_slots','space_id,class_name,weekday,start_time,end_time,group_count,active'),
-        all(from,'v33_s2_settings','space_id,group_count'),all(from,'v33_s2_group_members','student_id,space_id,class_name,group_no,status')]);
+        all(from,'v33_s2_settings','space_id,group_count,start_date'),all(from,'v33_s2_group_members','student_id,space_id,class_name,group_no,status')]);
       index=buildIndex({classes,slots,settings,members});indexAt=Date.now();return index;
     })().finally(()=>{loading=null;});
     return loading;
   }
   const forget=()=>{index=null;};
+  let lastStart=null; // début du S2 de l'espace affiché (Semestre 2 → Paramètres)
+  const start=()=>{const s=index?.start.get(section());if(s)lastStart=s;return s||lastStart||S2_START;};
 
   /* Filtre posé sur les lectures de listes. Une lecture qui demande « space_id » n'est pas touchée (module Semestres). */
   const isList=(table,cols)=>(table==='classes'||table==='students')&&!/space_id/.test(String(cols||''));
@@ -311,7 +313,7 @@
     if(row&&!doc.getElementById('v59-class-note')){const p=doc.createElement('p');p.id='v59-class-note';p.className='v59-p';p.textContent='Jour et horaire : ceux du S2 (Semestre 2 → Paramètres → Créneaux des classes).';row.after(p);}
     const h2=doc.querySelector('#semestres h2');if(h2&&/Semestres/.test(h2.textContent))h2.innerHTML='<i class="fas fa-layer-group"></i> Semestre 2';
     const info=doc.querySelector('#seances .alert-info > div');
-    if(info&&!info.dataset.v59&&/Planning des séances/.test(info.textContent)){info.dataset.v59='1';info.innerHTML='<strong>Séances du S2 — à partir du 11/01/2027</strong><br>Les dates viennent du planning du S2. Pour changer un enseignant, une manipulation ou une salle : « Semestre 2 ». La séance est créée quand elle est ouverte depuis « Présence ».';}
+    if(info&&index&&info.dataset.v59!==start()&&(info.dataset.v59||/Planning des séances/.test(info.textContent))){info.dataset.v59=start();info.innerHTML='<strong>Séances du S2 — à partir du '+start().split('-').reverse().join('/')+'</strong><br>Les dates viennent du planning du S2. Pour changer un enseignant, une manipulation ou une salle : « Semestre 2 ». La séance est créée quand elle est ouverte depuis « Présence ».';}
   }
   function apply(){
     if(!root.document?.body||!me())return;
@@ -368,7 +370,7 @@
   }
   root.V59S2={active,wrapClient,mountConfig,renderTeachers,renderTimetable,renderPlanned,addPlanMeta,exportAll,exportCsv,apply,
     manipNumbers:()=>active()&&codes?.length?codes:null,
-    startDate:()=>active()?S2_START:null,
-    editDate:()=>active()?(today()>S2_START?today():S2_START):null};
+    startDate:()=>active()?start():null,
+    editDate:()=>active()?(today()>start()?today():start()):null};
   if(typeof module!=='undefined')module.exports={buildIndex,viewClass,viewStudent,assignments,checkConfig,csvRows,missingText,DEF,wrapClient,S2_START,S2_END};
 })(typeof window!=='undefined'?window:globalThis);
