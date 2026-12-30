@@ -10,7 +10,7 @@ test('Avant le 12/12/2026 : rien ne change',()=>{
 test('Après : séances et planning S1 filtrés, le reste intact, les écritures aussi',()=>{
   mod._set({V46_TODAY:'2026-12-12'});const log=[];const c=mod.wrapClient(fakeClient(log));
   c.from('sessions').select('*');c.from('session_plans').select('id');c.from('attendance').select('*');c.from('sessions').insert({});
-  assert.deepEqual(log,[['sessions','select'],['sessions','session_date','2026-12-12'],['session_plans','select'],['session_plans','plan_date','2026-12-12'],['attendance','select'],['sessions','insert']]);
+  assert.deepEqual(log,[['sessions','select'],['sessions','session_date','2026-12-12'],['session_plans','select'],['session_plans','plan_date','2026-12-12'],['attendance','select'],['attendance','sessions.session_date','2026-12-12'],['sessions','insert']]);
 });
 test('Archives S1 : un administrateur voit de nouveau le S1',()=>{
   mod._set({V46_TODAY:'2027-01-20',currentTeacher:{isAdmin:true},sessionStorage:{getItem:()=>'1'}});const log=[];const c=mod.wrapClient(fakeClient(log));

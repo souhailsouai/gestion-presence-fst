@@ -149,8 +149,11 @@ class AdminTools(private val repository: PresenceRepository) {
 
     /** Sauvegarde complète (JSON), comme le bouton du site. */
     suspend fun exportJson(context: Context): File = repository.online { api, session ->
-        val tables = listOf("profiles", "classes", "students", "sessions", "attendance")
-        val data = coroutineScope { tables.map { t -> t to async { api.rows(session, t, order = "id") } }.associate { (t, d) -> t to d.await() } }
+        // S1 et S2, sans filtre (mêmes tables que le site)
+        val tables = mapOf("profiles" to "id", "classes" to "id", "students" to "id", "sessions" to "id", "attendance" to "id", "session_plans" to "id", "v16_student_group_memberships" to "id",
+            "v33_s2_settings" to "space_id", "v33_s2_class_slots" to "class_name", "v33_s2_manipulations" to "code", "v33_s2_stations" to "manipulation_code", "v33_s2_day_teachers" to "teacher_id",
+            "v33_s2_group_members" to "student_id", "v33_s2_excluded_dates" to "id", "v33_s2_sessions" to "id", "v33_s2_slots" to "id")
+        val data = coroutineScope { tables.map { (t, o) -> t to async { api.rows(session, t, order = o) } }.associate { (t, d) -> t to d.await() } }
         val json = buildJsonObject {
             put("exportedAt", java.time.Instant.now().toString()); put("academicYear", "2026/2027"); put("institution", "Faculté des Sciences de Tunis")
             data.forEach { (t, rows) -> put(t, JsonArray(rows)) }
@@ -159,7 +162,7 @@ class AdminTools(private val repository: PresenceRepository) {
     }
 
     /** Export CSV de toutes les présences (séparateur « ; », lisible dans Excel). */
-    suspend fun exportCsv(context: Context): File = repository.online { api, session ->
+    suspend fun exportCsv(context: Context, s2Only: Boolean = false): File = repository.online { api, session ->
         val (att, sessions, students, classes, profiles) = coroutineScope {
             val a = async { api.rows(session, "attendance", order = "id") }
             val s = async { api.rows(session, "sessions", order = "id") }
@@ -173,11 +176,14 @@ class AdminTools(private val repository: PresenceRepository) {
         fun q(v: String?) = "\"" + (v ?: "").replace("\"", "\"\"") + "\""
         val lines = mutableListOf("Date;Classe;Groupe;Enseignant;Nom;Prénom;Statut;Note;Commentaire;Rattrapage")
         att.forEach { a ->
-            val s = S[a.s("session_id")]; val st = ST[a.s("student_id")]; val c = C[s?.s("class_id")]
-            lines += listOf(s?.s("session_date"), c?.s("name")?.substringBeforeLast("-G"), c?.s("name"), P[s?.s("teacher_id")]?.s("full_name"),
+            val s = S[a.s("session_id")]
+            if (s == null || (s2Only && s.s("session_date").orEmpty() < tn.utm.fst.gestionpresence.nativeapp.data.repository.S1_HIDDEN_FROM)) return@forEach
+            val st = ST[a.s("student_id")]; val c = C[s.s("class_id")]
+            lines += listOf(s.s("session_date"), c?.s("name")?.substringBeforeLast("-G"), c?.s("name"), P[s.s("teacher_id")]?.s("full_name"),
                 st?.s("last_name"), st?.s("first_name"), a.s("status"), a.s("grade"), a.s("comment"), a.s("makeup_date")).joinToString(";") { q(it) }
         }
-        file(context, "presences_${LocalDate.now()}.csv").apply { writeText("\uFEFF" + lines.joinToString("\r\n")) }
+        require(lines.size > 1) { if (s2Only) "aucune présence du S2 pour l’instant (S1 : Administration → Archives S1)." else "aucune présence." }
+        file(context, "presences_${if (s2Only) "S2_" else ""}${LocalDate.now()}.csv").apply { writeText("\uFEFF" + lines.joinToString("\r\n")) }
     }
 
     private fun file(context: Context, name: String) = File(File(context.cacheDir, "reports").apply { mkdirs() }, name)

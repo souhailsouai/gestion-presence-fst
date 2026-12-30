@@ -1,6 +1,6 @@
 {
-  "version": "2.32.0",
-  "notes": "Nouvelles couleurs, celles de l'application du laboratoire 2MSiPI : bandeau bleu nuit en haut, indigo, fond lavande. Si votre application est antérieure à la 2.30.0 : une seule fois, désinstallez d'abord « Présence FST », puis installez la nouvelle depuis le site (souhailsouai.github.io/gestion-presence-fst/android). Vos présences et notes restent sur le serveur.",
+  "version": "2.33.0",
+  "notes": "Toute l'application est au S2 : intervenants par jour (manipulation « à définir » tant qu'elle n'est pas donnée), classes, étudiants, enseignants et emploi du temps du S2. Le S1 reste dans « Archives S1 » (Administration). Si votre application est antérieure à la 2.30.0 : une seule fois, désinstallez d'abord « Présence FST », puis installez la nouvelle depuis le site (souhailsouai.github.io/gestion-presence-fst/android). Vos présences et notes restent sur le serveur.",
   "apk": "Presence-FST.apk",
-  "size": 3510881
+  "size": 3527265
 }

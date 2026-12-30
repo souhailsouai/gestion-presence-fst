@@ -8,7 +8,10 @@ const app=readAll(path.join(ROOT,'app-native','src','main','java'),'.kt').join('
 const FEATURES=[
   ['Bilan S1 (absences en couleur)','Bilan S1 (absences en couleur)'],
   ['Cahier','Tous les cahiers'],
-  ['Comme au S1','Comme au S1'],
+  ['après l\'autre','L’une après l’autre'],
+  ['v33_s2_day_teachers','v33_s2_day_teachers'],
+  ['Enregistrer les intervenants','Enregistrer les intervenants'],
+  ['manipulation à définir','manipulation à définir'],
   ['Reprendre ceux du S1','Reprendre ceux du S1'],
   ['Modifier les avis','Avis officiels (modifier)'],
   ['Manipulations enregistrées','Enregistrer les manipulations'],

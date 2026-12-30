@@ -342,6 +342,33 @@ class OnlineApiClient(
         spaces to (if (superAdmin) spaces.map { it.first }.toSet() else mine)
     }.getOrDefault(emptyList<Pair<String, String>>() to emptySet())
 
+    /** Créneaux, groupes, intervenants et manipulations du S2 (tous les espaces lisibles). */
+    suspend fun s2Context(session: AuthSession): tn.utm.fst.gestionpresence.nativeapp.data.repository.S2Context = kotlinx.coroutines.coroutineScope {
+        val def = "00000000-0000-4000-8000-000000000001"
+        suspend fun read(table: String, select: String, order: String) = runCatching { rows(session, table, select, order = order) }.getOrDefault(emptyList())
+        val settings = async { read("v33_s2_settings", "space_id,group_count", "space_id") }
+        val slots = async { read("v33_s2_class_slots", "space_id,class_name,weekday,start_time,end_time,group_count,pair_order,active", "class_name") }
+        val members = async { read("v33_s2_group_members", "student_id,space_id,class_name,group_no,status", "student_id") }
+        val days = async { read("v33_s2_day_teachers", "space_id,weekday,teacher_id", "teacher_id") }
+        val stations = async { read("v33_s2_stations", "space_id,weekday,manipulation_code,teacher_id", "manipulation_code") }
+        val manips = async { read("v33_s2_manipulations", "space_id,code,active", "code") }
+        val groups = settings.await().associate { (it.string("space_id") ?: def) to (it.int("group_count") ?: 5) }
+        val active = manips.await().filter { it.boolean("active") != false }.groupBy({ it.string("space_id") ?: def }, { it.requiredString("code") })
+            .mapValues { (_, l) -> l.sortedBy { it.drop(1).toIntOrNull() ?: 99 } }
+        val codes = stations.await().filter { it.string("teacher_id") != null && it.requiredString("manipulation_code") in active[it.string("space_id") ?: def].orEmpty() }
+            .groupBy({ Triple(it.string("space_id") ?: def, it.int("weekday") ?: 1, it.requiredString("teacher_id")) }, { it.requiredString("manipulation_code") })
+        val present = days.await().map { Triple(it.string("space_id") ?: def, it.int("weekday") ?: 1, it.requiredString("teacher_id")) }
+        tn.utm.fst.gestionpresence.nativeapp.data.repository.S2Context(
+            slots = slots.await().filter { it.boolean("active") != false }.map {
+                val sp = it.string("space_id") ?: def
+                tn.utm.fst.gestionpresence.nativeapp.data.repository.S2ClassSlot(sp, it.requiredString("class_name"), it.int("weekday") ?: 1, it.requiredString("start_time").take(5), it.requiredString("end_time").take(5), it.int("group_count") ?: groups[sp] ?: 5, it.int("pair_order") ?: 1)
+            }.sortedWith(compareBy({ it.weekday }, { it.pairOrder }, { it.className })),
+            members = members.await().map { tn.utm.fst.gestionpresence.nativeapp.data.repository.S2GroupMember(it.requiredString("student_id"), it.string("space_id") ?: def, it.requiredString("class_name"), it.int("group_no") ?: 1, it.string("status") == "exclu") },
+            teachers = (present + codes.keys).distinct().map { k -> tn.utm.fst.gestionpresence.nativeapp.data.repository.S2DayTeacher(k.first, k.second, k.third, codes[k].orEmpty().sortedBy { it.drop(1).toIntOrNull() ?: 99 }) },
+            manips = active
+        )
+    }
+
     suspend fun manipulationTitles(session: AuthSession): Map<String, String> = runCatching {
         // Clé « code » = MPI1 · PC1 (comme avant) ; clé « espace|code » pour chaque espace.
         getPaged(session, "v33_s2_manipulations", "space_id,code,title", emptyMap(), "code").flatMap { element ->

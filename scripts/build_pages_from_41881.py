@@ -38,6 +38,30 @@ html = _replace_once(html,
     "old?.remove();return false;",
     'boutons mode V17')
 
+# --- S2 partout (V59) : le S1 ne reste que dans « Archives S1 ».
+html = _replace_once(html,
+    "async function renderAdminTimetable(profiles){",
+    "async function renderAdminTimetable(profiles){\n            if(window.V59S2?.active())return window.V59S2.renderTimetable();",
+    'emploi du temps global S2')
+html = _replace_once(html,
+    "if(!box||!teacher()||!root.supabaseClient)return false;\n  if(msg)msg.style.display='none';\n  box.innerHTML='<div class=\"alert alert-info\">Chargement des affectations officielles",
+    "if(!box||!teacher()||!root.supabaseClient)return false;\n  if(root.V59S2?.active())return root.V59S2.renderTeachers();\n  if(msg)msg.style.display='none';\n  box.innerHTML='<div class=\"alert alert-info\">Chargement des affectations officielles",
+    'enseignants S2')
+html = _replace_once(html, 'id="v22-dash-manip" class="form-control"><option value="">Toutes</option>${[1,2,3,4,5,6].map(', 'id="v22-dash-manip" class="form-control"><option value="">Toutes</option>${(root.V59S2?.manipNumbers()||[1,2,3,4,5,6]).map(', 'filtre manipulation (accueil)')
+html = _replace_once(html, "<option value=\"\">Toutes</option>'+[1,2,3,4,5,6].map(", "<option value=\"\">Toutes</option>'+(root.V59S2?.manipNumbers()||[1,2,3,4,5,6]).map(", 'filtre manipulation (rapports)')
+html = _replace_once(html,
+    "state.snapshot=snapshot;state.planMeta=meta;return{snapshot,planMeta:meta};",
+    "await root.V59S2?.addPlanMeta(meta);\n  state.snapshot=snapshot;state.planMeta=meta;return{snapshot,planMeta:meta};",
+    'manipulations S2 dans les rapports')
+html = _replace_once(html, "window.openV17Planning=function(){return window.switchTab('planning-v16');};",
+    "window.openV17Planning=function(){return window.switchTab(window.V59S2?.active()?'semestres':'planning-v16');};", 'planifier : S2')
+# Un changement de groupe fait au S2 ne réécrit pas l'historique des groupes du S1.
+assert html.count(".value=V17_ACADEMIC_START;") == 2 and html.count("effective_from:V17_ACADEMIC_START") == 2, 'Dates d’effet'
+html = html.replace(".value=V17_ACADEMIC_START;", ".value=(window.V59S2?.editDate()||V17_ACADEMIC_START);")
+html = html.replace("effective_from:V17_ACADEMIC_START", "effective_from:(window.V59S2?.startDate()||V17_ACADEMIC_START)")
+assert html.count(".value||V17_ACADEMIC_START;") == 2 or html.count(".value||V17_ACADEMIC_START") == 2, 'Dates d’effet (secours)'
+html = html.replace(".value||V17_ACADEMIC_START", ".value||window.V59S2?.editDate()||V17_ACADEMIC_START")
+
 # Change display text only, not V30/V31 module names, data attributes or APIs.
 # Apply to the whole source: inline renderers recreate the student/planning
 # headings after navigation, so editing only static heading elements is not enough.
@@ -108,6 +132,7 @@ tags = [
     '<script src="./v57-pdf-academique.js"></script>',
     '<script src="./v50-appel.js"></script>',
     '<script src="./v54-espaces.js"></script>',
+    '<script src="./v59-mode-s2.js"></script>',
 ]
 for tag in tags:
     if tag not in html:
@@ -156,6 +181,7 @@ for marker in [
     'v57-pdf-academique.js',
     'v50-appel.js',
     'v54-espaces.js',
+    'v59-mode-s2.js',
     'data-fst-shell-css="inline"',
     'data-fst-shell-js="inline"',
     'data-fst-auth-compat="inline"',
