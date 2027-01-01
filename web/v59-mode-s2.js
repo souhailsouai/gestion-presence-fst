@@ -52,7 +52,7 @@
     const cls=row.class_id?ix.byId.get(String(row.class_id)):null,name=row.classes?.name||cls?.name;
     if(name&&isLpc3(name)&&(!cls||cls.space===DEF))return null;
     const m=row.id?ix.member.get(String(row.id)):null;if(!m)return row;
-    if(m.status==='exclu')return row.classes?row:null;   // une recherche par nom retrouve toujours l'étudiant
+    if(m.status==='exclu'&&!row.classes)return null;   // une recherche par nom retrouve toujours l'étudiant
     const target=`${m.class_name}-G${m.group_no}`,id=ix.byName.get(`${m.space_id||DEF}|${target}`);
     if(!id)return row;
     const out={...row};
@@ -100,13 +100,47 @@
   /* Filtre posé sur les lectures de listes. Une lecture qui demande « space_id » n'est pas touchée (module Semestres). */
   const isList=(table,cols)=>(table==='classes'||table==='students')&&!/space_id/.test(String(cols||''));
   const WRITES=['insert','update','upsert','delete'];
+  /* La liste des étudiants et les groupes S2 disent toujours la même chose : un groupe changé dans « Étudiants »
+     (ou dans la recherche) est écrit aussi dans les groupes S2, d'où viennent les PDF, le planning et l'appel. */
+  const changed=()=>{forget();try{root.dispatchEvent(new CustomEvent('v59:students'));}catch(_){}};
+  async function syncMember(from,id,classId){
+    forget();const ix=await loadIndex(from),c=ix.byId.get(String(classId)),m=ix.member.get(String(id));if(!c||!m)return false;
+    const {base,group}=split(c.name),max=ix.groups.get(`${c.space}|${base}`);
+    if(!group||!max||group>max||(m.space_id||DEF)!==c.space||(m.class_name===base&&Number(m.group_no)===group))return false;
+    const {error}=await from('v33_s2_group_members').update({class_name:base,group_no:group,updated_at:new Date().toISOString()}).eq('student_id',id).select('student_id');
+    if(error)throw error;return true;
+  }
+  /* « Rendre inactif » : l'étudiant quitte aussi les groupes S2 (réintégrable dans Semestre 2 → Groupes). */
+  async function setAside(from,id,date){
+    const limit=today()>start()?today():start();if(!date||date>limit)return false;
+    const {error}=await from('v33_s2_group_members').update({status:'exclu',reason:'Rendu inactif le '+date.split('-').reverse().join('/'),updated_at:new Date().toISOString()}).eq('student_id',id).select('student_id');
+    if(error)throw error;return true;
+  }
+  function after(f,job){
+    if(!f||typeof f.then!=='function')return f;
+    const then=f.then.bind(f);
+    f.then=function(ok,ko){return then(async res=>{if(active()&&res&&!res.error&&res.data?.ok!==false){try{await job(f);}catch(e){root.showAlert?.('Groupe S2 non mis à jour : '+(e.message||e),'warning');}}changed();return res;}).then(ok,ko);};
+    return f;
+  }
   function wrapClient(client){
     if(!client||client.__v59)return client;
-    const from=client.from.bind(client);
+    const from=client.from.bind(client),raw=()=>client.fromAll||from;
+    if(typeof client.rpc==='function'){
+      const rpc=client.rpc.bind(client);
+      client.rpc=function(name,args){
+        const f=rpc.apply(null,arguments);
+        if(name==='v30_teacher_assign_student')return after(f,()=>syncMember(raw(),args.p_student_id,args.p_class_id));
+        if(name==='v16_end_student_membership')return after(f,()=>setAside(raw(),args.p_student_id,args.p_effective_to));
+        return /^v\d+_add_student/.test(name)?after(f,()=>{}):f;
+      };
+    }
     client.from=function(table){
       const qb=from(table);if(!qb)return qb;
       if(table==='classes'||table==='students'||/^v33_s2_(group_members|class_slots|settings)$/.test(table))
-        WRITES.forEach(w=>{if(typeof qb[w]==='function'){const f=qb[w].bind(qb);qb[w]=function(){forget();return f.apply(null,arguments);};}});
+        WRITES.forEach(w=>{if(typeof qb[w]==='function'){const f=qb[w].bind(qb);qb[w]=function(row){
+          forget();const r=f.apply(null,arguments);if(table!=='students')return r;
+          // Fiche modifiée (nom + groupe) : le groupe S2 suit, même si la base avait déjà cette classe.
+          return after(r,b=>{const id=/^eq\.(.+)$/.exec(b.url?.searchParams?.get('id')||'')?.[1];return w==='update'&&row&&row.class_id&&'last_name' in row&&id?syncMember(raw(),id,row.class_id):null;});};}});
       if(!['classes','students','sessions','attendance'].includes(table)||typeof qb.select!=='function')return qb;
       const select=qb.select.bind(qb);
       qb.select=function(cols,opt){
@@ -372,5 +406,5 @@
     manipNumbers:()=>active()&&codes?.length?codes:null,
     startDate:()=>active()?start():null,
     editDate:()=>active()?(today()>start()?today():start()):null};
-  if(typeof module!=='undefined')module.exports={buildIndex,viewClass,viewStudent,assignments,checkConfig,csvRows,missingText,DEF,wrapClient,S2_START,S2_END};
+  if(typeof module!=='undefined')module.exports={buildIndex,viewClass,viewStudent,assignments,_setToday:d=>{root.V46_TODAY=d;},checkConfig,csvRows,missingText,DEF,wrapClient,S2_START,S2_END};
 })(typeof window!=='undefined'?window:globalThis);

@@ -361,6 +361,19 @@ class PresenceRepository(context: Context) {
             val ok = (o["ok"] as? kotlinx.serialization.json.JsonPrimitive)?.content
             if (ok == "false") throw ApiException("VALIDATION_ERROR", (o["message"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "Modification refusée.")
         }
+        syncS2Group(studentId, classId)
+    }
+
+    /** Le groupe choisi pour l'étudiant est aussi son groupe S2 : PDF, planning et appel suivent (même règle que le site). */
+    private suspend fun syncS2Group(studentId: String, classId: String) {
+        if (!s1Hidden()) return
+        val session = authorizedSession()
+        val row = api.rows(session, "classes", "name,space_id", mapOf("id" to "eq.$classId"), "id").firstOrNull() ?: return
+        fun text(k: String) = (row[k] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+        val m = Regex("^(.+)-G(\\d+)$").find(text("name")) ?: return
+        api.patchRows(session, "v33_s2_group_members", mapOf("student_id" to "eq.$studentId", "space_id" to "eq.${text("space_id")}"), buildJsonObject {
+            put("class_name", m.groupValues[1]); put("group_no", m.groupValues[2].toInt()); put("updated_at", java.time.Instant.now().toString())
+        })
     }
 
     /** « Rendre inactif » (site) : l'étudiant quitte son groupe à partir d'une date ; ses présences passées sont conservées. */
@@ -374,6 +387,10 @@ class PresenceRepository(context: Context) {
             val ok = (o["ok"] as? kotlinx.serialization.json.JsonPrimitive)?.content
             if (ok == "false") throw ApiException("VALIDATION_ERROR", (o["message"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "Fin d’appartenance refusée.")
         }
+        // Il quitte aussi les groupes S2 (réintégrable dans Gestion du S2 → Groupes).
+        if (s1Hidden() && effectiveTo <= LocalDate.now().toString()) api.patchRows(authorizedSession(), "v33_s2_group_members", mapOf("student_id" to "eq.$studentId"), buildJsonObject {
+            put("status", "exclu"); put("reason", "Rendu inactif le ${effectiveTo.split("-").reversed().joinToString("/")}"); put("updated_at", java.time.Instant.now().toString())
+        })
     }
 
     suspend fun addSession(classId: String, date: String, startTime: String, endTime: String) {

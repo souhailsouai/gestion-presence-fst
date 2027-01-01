@@ -78,9 +78,7 @@ object GroupsPdf {
                     text("${lists[g].size}/$R", x + gw / 2, ye + rh * 0.7f, fs - 1, Typeface.BOLD, if (Color.red(col) > 230 && Color.green(col) > 200) Color.rgb(160, 120, 0) else col, Paint.Align.CENTER) }
                 box(M, y0, nw + gs.size * gw, (R + 2) * rh, null, Color.rgb(60, 60, 60), 1.4f)
             }
-            val exc = s.members.filter { it.className == cls && it.status == "exclu" }.map { it.name }.sortedWith(String.CASE_INSENSITIVE_ORDER)
-            val note = if (exc.isNotEmpty()) "Mis de côté (absents à tout le S1, réintégrables) : ${exc.joinToString(", ")}"
-                else "Effectif total : ${act.size} étudiants · édité le ${LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))}"
+            val note = "Effectif total : ${act.size} étudiants · édité le ${LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))}"
             text(fit(note, IW, 9f, Typeface.ITALIC), M, H - M + 1f, 9f, Typeface.ITALIC, Color.rgb(90, 90, 90))
             doc.finishPage(page)
         }
