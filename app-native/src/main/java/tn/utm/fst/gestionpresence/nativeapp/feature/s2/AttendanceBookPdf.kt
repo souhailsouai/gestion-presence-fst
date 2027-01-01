@@ -61,7 +61,7 @@ object AttendanceBookPdf {
                 p.text("Code", M + 16, y, 9.5f, center = false); p.text("Intitulé", M + 110, y, 9.5f); p.text("Salle", W - M - 28, y, 9.5f); y += 1.5f
                 p.line(M + 12, y, W - M - 12, y, 1.1f); y += 6f
                 s.manips.filter { it.active }.forEach { m ->
-                    val room = s.stations.firstOrNull { it.weekday == wd && it.code == m.code }?.room?.takeIf { it.isNotBlank() }
+                    val room = s.stations.firstOrNull { it.weekday == wd && it.code == m.code }?.room?.takeIf { it.isNotBlank() } ?: m.room?.takeIf { it.isNotBlank() }
                     p.text(m.code, M + 16, y, 9.5f, center = false)
                     p.text(m.title?.takeIf { it.isNotBlank() } ?: ".....................................................................................", M + 30, y, 9.5f, bold = false, center = false)
                     p.text(room ?: "..................", W - M - 28, y, 9.5f, bold = false); y += 1.8f
