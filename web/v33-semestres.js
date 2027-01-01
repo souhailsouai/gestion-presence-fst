@@ -126,11 +126,15 @@
     const staff=def||!memberIds.size?profiles:profiles.filter(p=>memberIds.has(p.id));
     return {space:SP,settings:st,manips,allManips,rotations:rotations||{},slots,stations,dayTeachers,members,excluded,sessions,versions,profiles:staff,allProfiles:profiles,names,students:studentRows.map(s=>groupClassIds.has(s.class_id)?{...s,class_id:groupClassIds.get(s.class_id)}:s),studentById:new Map(studentRows.map(s=>[s.id,s])),audit,spaceMembers,spaceClasses:spaceClasses.filter(k=>!groupClassIds.has(k.id))};
   }
-  const hashOf=d=>JSON.stringify([d.settings,d.allManips,d.rotations,d.slots,d.stations,d.dayTeachers,d.members,d.excluded,d.sessions,d.versions.map(v=>v.id)]);
+  const hashOf=d=>JSON.stringify([d.settings,d.allManips,d.rotations,d.slots,d.stations,d.dayTeachers,d.members,d.excluded,d.sessions,d.versions.map(v=>v.id),(d.students||[]).map(s=>[s.id,s.name,s.class_id])]);
   async function load(force){
-    if(state.data&&!force)return state.data;
-    const d=await fetchAll();state.data=d;state.hash=hashOf(d);return d;
+    if(state.data&&!force&&!state.stale)return state.data;
+    state.stale=false;const d=await fetchAll();state.data=d;state.hash=hashOf(d);return d;
   }
+  /* Un PDF part toujours des listes du moment (nom corrigé, étudiant ajouté, déplacé ou retiré ailleurs). */
+  async function fresh(d){try{return await load(true);}catch(_){toast('Connexion lente : le PDF utilise la dernière liste chargée.','err');return d;}}
+  /* Une liste d'étudiants modifiée dans une autre page est relue à l'ouverture de celle-ci. */
+  root.addEventListener('v59:students',()=>{state.stale=true;});
   /* Synchronisation silencieuse : recharge en arrière-plan et réaffiche seulement si quelque chose a changé
      (jamais pendant une saisie ou une fenêtre ouverte). */
   async function sync(){
@@ -262,6 +266,7 @@
   }
   async function toolbar(e,d){
     const a=e.target.closest('[data-act]').dataset.act;
+    if(['pdf','pdfall','book','bookall','groups'].includes(a))d=await fresh(d);
     if(a==='pdf')return exportPdf(state.planView==='classe'?[state.planClass]:classesOf(d),d);
     if(a==='pdfall')return exportPdf(classesOf(d),d);
     if(a==='book')return exportBook([state.planClass],d);
@@ -558,9 +563,8 @@
         gs.forEach((g,k)=>{const x=M+nw+k*gw,c=GCOL[g%GCOL.length];doc.setFillColor(242,248,246);doc.rect(x,ye,gw,rh,'FD');doc.setTextColor(...(c[0]>230&&c[1]>200?[160,120,0]:c));doc.text(`${lists[g].length}/${R}`,x+gw/2,ye+rh*0.7,{align:'center'});});
         doc.setLineWidth(0.5);doc.setDrawColor(60);doc.rect(M,y0,nw+gs.length*gw,(R+2)*rh);
       }
-      const exc=d.members.filter(m=>m.class_name===cls&&m.status==='exclu').map(m=>sname(m.student_id)).sort((a,b)=>a.localeCompare(b,'fr'));
       doc.setFont('times','italic');doc.setFontSize(9);doc.setTextColor(90);
-      doc.text(doc.splitTextToSize(exc.length?`Mis de côté (absents à tout le S1, réintégrables) : ${exc.join(', ')}`:`Effectif total : ${act.length} étudiants · édité le ${new Date().toLocaleDateString('fr-FR')}`,IW)[0],M,H-M+1);
+      doc.text(`Effectif total : ${act.length} étudiants · édité le ${new Date().toLocaleDateString('fr-FR')}`,M,H-M+1);
     }
     if(first){toast('Aucun groupe à imprimer.','err');return;}
     const spName=state.spaces.find(x=>x.id===state.space)?.name||'MPI1 · PC1';
@@ -570,8 +574,7 @@
   function viewGroups(v,d,admin){
     if(!d.members.length){
       v.innerHTML=`<div class="v33-empty"><i class="fas fa-people-group"></i><h4>Groupes S2 pas encore préparés</h4><p>La préparation reprend les groupes du S1, met de côté les étudiants absents à toutes les séances du S1 (réintégrables en un clic) et équilibre les groupes sur les étudiants présents.</p>${admin?'<button type="button" class="btn btn-primary v33-btn" id="v33-init"><i class="fas fa-wand-magic-sparkles"></i> Préparer les groupes S2</button>':''}</div>`;
-      v.onclick=e=>{
-      const gp=e.target.closest('[data-gpdf]');if(gp)return exportGroups(gp.dataset.gpdf==='one'?[cls]:classesOf(d),d);if(e.target.closest('#v33-init'))initGroups(d);};return;
+      v.onclick=e=>{if(e.target.closest('#v33-init'))initGroups(d);};return;
     }
     const cls=state.groupClass,G=gcOf(d,cls);
     const ms=d.members.filter(m=>m.class_name===cls),act=ms.filter(m=>m.status==='actif'),exc=ms.filter(m=>m.status==='exclu');
@@ -585,11 +588,12 @@
         ${admin?`<div class="v33-row tight"><button type="button" class="btn btn-primary v33-btn" data-bal ${gap<=1&&!act.some(m=>!(m.group_no>=1&&m.group_no<=G))?'disabled':''}><i class="fas fa-scale-balanced"></i> Équilibrer</button><button type="button" class="btn v33-btn ghost" data-sync><i class="fas fa-user-plus"></i> Nouveaux</button></div>`:''}</section>
       <div class="v33-groups">${Array.from({length:G},(_,i)=>i+1).map(g=>{const list=act.filter(m=>m.group_no===g).sort((a,b)=>sname(a.student_id).localeCompare(sname(b.student_id)));
         return `<section class="v33-group" data-drop="${g}"><header><h4>G${g}</h4><span class="v33-count">${list.length}</span></header><ul>${list.map(m=>`<li ${admin?`draggable="true" data-drag="${m.student_id}"`:''}><span class="v33-sn">${esc(sname(m.student_id))}</span>${m.locked?'<i class="fas fa-lock v33-lk" title="Verrouillé dans ce groupe"></i>':''}${admin?`<button type="button" class="v33-icon" data-menu="${m.student_id}" aria-label="Actions pour ${esc(sname(m.student_id))}"><i class="fas fa-ellipsis-vertical"></i></button>`:''}</li>`).join('')||'<li class="v33-muted">—</li>'}</ul></section>`;}).join('')}</div>
-      ${exc.length?`<section class="v33-card v33-excl"><h4><i class="fas fa-user-slash"></i> Mis de côté pour le S2 <span class="v33-count">${exc.length}</span></h4>${exc.map(m=>`<div class="v33-item"><div><b>${esc(sname(m.student_id))}</b><small>G${m.group_no} au S1 · ${esc(m.reason||'')}</small></div>${admin?`<button type="button" class="btn v33-btn ghost sm" data-in="${m.student_id}">Réintégrer</button>`:''}</div>`).join('')}</section>`:''}
+      ${exc.length?`<section class="v33-card v33-excl"><h4><i class="fas fa-user-slash"></i> Mis de côté pour le S2 <span class="v33-count">${exc.length}</span></h4>${exc.map(m=>`<div class="v33-item"><div><b>${esc(sname(m.student_id))}</b><small>G${m.group_no}${m.reason?' · '+esc(m.reason):''}</small></div>${admin?`<button type="button" class="btn v33-btn ghost sm" data-in="${m.student_id}">Réintégrer</button>`:''}</div>`).join('')}</section>`:''}
       ${admin?`<div class="v33-foot"><span class="v33-muted"><i class="fas fa-hand-pointer"></i> Glissez un étudiant vers un autre groupe, ou touchez « ⋮ ».</span>${applyButton()}</div>`:''}`;
     const setMember=(id,patch,label,ev)=>{const m=d.members.find(x=>x.student_id===id);return mutate(label,()=>Object.assign(m,patch),async()=>{await q(client().from('v33_s2_group_members').update(Object.assign({updated_at:new Date().toISOString()},patch)).eq('student_id',id).select('student_id'));audit(ev,Object.assign({student:id},patch));});};
     v.onclick=e=>{
       const gc=e.target.closest('[data-gc]');if(gc){state.groupClass=gc.dataset.gc;return renderView();}
+      const gp=e.target.closest('[data-gpdf]');if(gp)return fresh(d).then(n=>exportGroups(gp.dataset.gpdf==='one'?[cls]:classesOf(n),n));
       if(!admin)return;
       const menu=e.target.closest('[data-menu]'),inn=e.target.closest('[data-in]');
       if(inn)return setMember(inn.dataset.in,{status:'actif',reason:null},'Étudiant réintégré','reintegrate_student');

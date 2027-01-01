@@ -201,7 +201,7 @@ fun S2AdminScreen(state: tn.utm.fst.gestionpresence.nativeapp.feature.main.MainU
                     }
                 }
                 // Exports : membres de l'espace, administrateurs, ou permission « exports » (pas un simple visiteur d'un autre espace)
-                if (canAdmin || "exports" in s.myPerms || s.space in s.myRoles || sup) item { PdfPanel(state, s) }; item { GenerateTab(s, ::run, viewModel) }
+                if (canAdmin || "exports" in s.myPerms || s.space in s.myRoles || sup) item { PdfPanel(state, s, viewModel) }; item { GenerateTab(s, ::run, viewModel) }
             }
         }
         item { Spacer(Modifier.height(30.dp)) }
@@ -892,7 +892,10 @@ private fun GroupsPanel(s: S2Snapshot, run: (String?, Boolean, suspend () -> Str
             }
             // PDF des groupes : une page par classe (même modèle que le site)
             val ctx = androidx.compose.ui.platform.LocalContext.current
-            val share = { list: List<String> -> tn.utm.fst.gestionpresence.nativeapp.feature.s2.GroupsPdf.build(ctx, s, list, s.spaces.firstOrNull { it.id == s.space }?.name ?: "MPI1 · PC1")?.let { tn.utm.fst.gestionpresence.nativeapp.feature.s2.PlanningPdf.share(ctx, it) } }
+            val pdfScope = rememberCoroutineScope()
+            // Les listes sont relues juste avant : le PDF montre toujours les étudiants du moment.
+            val share = { list: List<String> -> pdfScope.launch { val n = freshSnapshot(viewModel, s)
+                tn.utm.fst.gestionpresence.nativeapp.feature.s2.GroupsPdf.build(ctx, n, list, n.spaces.firstOrNull { it.id == n.space }?.name ?: "MPI1 · PC1")?.let { tn.utm.fst.gestionpresence.nativeapp.feature.s2.PlanningPdf.share(ctx, it) } } }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { share(listOf(cls)) }, shape = RoundedCornerShape(50), modifier = Modifier.weight(1f)) { Text("PDF des groupes") }
                 OutlinedButton(onClick = { share(s2Classes(s)) }, shape = RoundedCornerShape(50), modifier = Modifier.weight(1f)) { Text("Toutes les classes") }
@@ -1009,8 +1012,13 @@ private fun SharePanel(s: S2Snapshot, onChoose: (String, String) -> Unit) {
 
 /* ---------------- Export PDF ---------------- */
 
+/** Listes du moment ; sans réseau, celles déjà affichées. */
+private suspend fun freshSnapshot(viewModel: MainViewModel, s: S2Snapshot): S2Snapshot =
+    try { viewModel.s2.load() } catch (e: CancellationException) { throw e } catch (_: Throwable) { s }
+
 @Composable
-private fun PdfPanel(state: tn.utm.fst.gestionpresence.nativeapp.feature.main.MainUiState, s: S2Snapshot) {
+private fun PdfPanel(state: tn.utm.fst.gestionpresence.nativeapp.feature.main.MainUiState, s: S2Snapshot, viewModel: MainViewModel) {
+    val pdfScope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val plan = state.data?.plan.orEmpty()
     var cls by rememberSaveable(s.space) { mutableStateOf(s2Classes(s).firstOrNull().orEmpty()) }
@@ -1030,14 +1038,14 @@ private fun PdfPanel(state: tn.utm.fst.gestionpresence.nativeapp.feature.main.Ma
             recapByDay = s.stations.filter { it.teacherId != null }.groupBy { it.weekday }.mapValues { (_, l) -> l.sortedBy { it.code }.joinToString("    ·    ") { "${it.code} : ${names[it.teacherId].orEmpty()}" } })
         if (file == null) msg = "Aucune séance à exporter." else tn.utm.fst.gestionpresence.nativeapp.feature.s2.PlanningPdf.share(context, file)
     }
-    fun book(classes: List<String>) {
-        val file = tn.utm.fst.gestionpresence.nativeapp.feature.s2.AttendanceBookPdf.build(context, s, plan, classes)
+    fun book(classes: List<String>) { pdfScope.launch {
+        val file = tn.utm.fst.gestionpresence.nativeapp.feature.s2.AttendanceBookPdf.build(context, freshSnapshot(viewModel, s), plan, classes)
         if (file == null) msg = "Préparez d’abord les groupes du S2 (onglet Groupes)." else tn.utm.fst.gestionpresence.nativeapp.feature.s2.PlanningPdf.share(context, file)
-    }
-    fun groups(classes: List<String>) {
-        val file = tn.utm.fst.gestionpresence.nativeapp.feature.s2.GroupsPdf.build(context, s, classes, s.spaces.firstOrNull { it.id == s.space }?.name ?: "MPI1 · PC1")
+    } }
+    fun groups(classes: List<String>) { pdfScope.launch {
+        val file = tn.utm.fst.gestionpresence.nativeapp.feature.s2.GroupsPdf.build(context, freshSnapshot(viewModel, s), classes, s.spaces.firstOrNull { it.id == s.space }?.name ?: "MPI1 · PC1")
         if (file == null) msg = "Préparez d’abord les groupes du S2 (onglet Groupes)." else tn.utm.fst.gestionpresence.nativeapp.feature.s2.PlanningPdf.share(context, file)
-    }
+    } }
     Panel("Exporter le planning en PDF", "Même modèle que le site : une page A4 paysage par jour ; les classes qui alternent sont sur la même feuille.") {
         AdminTabs(s2Classes(s).map { it to it }, cls) { cls = it }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,6 +1,6 @@
 {
-  "version": "2.34.1",
-  "notes": "PDF du planning : les intitulés longs des manipulations tiennent dans leur case. Cahier de présence : les salles sont remplies. Si votre application est antérieure à la 2.30.0 : une seule fois, désinstallez d'abord « Présence FST », puis installez la nouvelle depuis le site (souhailsouai.github.io/gestion-presence-fst/android). Vos présences et notes restent sur le serveur.",
+  "version": "2.34.2",
+  "notes": "PDF des groupes : plus de noms en pied de page, et listes toujours à jour (nom corrigé, étudiant ajouté, déplacé ou retiré). Si votre application est antérieure à la 2.30.0 : une seule fois, désinstallez d'abord « Présence FST », puis installez la nouvelle depuis le site (souhailsouai.github.io/gestion-presence-fst/android). Vos présences et notes restent sur le serveur.",
   "apk": "Presence-FST.apk",
   "size": 3549437
 }
