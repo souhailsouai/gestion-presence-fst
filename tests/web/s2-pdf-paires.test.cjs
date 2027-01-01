@@ -56,3 +56,19 @@ test('Cahier de présence S2 : page de garde + une page par classe et par groupe
   await api.exportBook(ALL,d);
   assert.equal(out[1].pages,3*(1+2*5));
 });
+
+test('PDF S2 : la légende longue tient dans sa case, sans couper un intitulé',async()=>{
+  const {api,out}=load();const d=data('alternance');const jspdf=require(path.join(WEB,'vendor','jspdf.umd.min.js'));
+  const T=['Étude du champ et du potentiel électriques','Étude du champ magnétique créé par des bobines','Étude des oscillations libres et forcées du pendule de Pohl','Étude de la chute libre par chronophotographie','Étude du circuit RLC série : régimes transitoires et résonance'];
+  d.manips=T.map((title,i)=>({code:'M'+(i+1),title,active:true}));d.stations=[];
+  const rects=[],texts=[],ev=jspdf.jsPDF.API.events;
+  // jsPDF crée ses méthodes pour chaque document : on les observe à la création.
+  const hook=['initialized',function(){const t=this.text,r=this.rect,me=this;this.text=function(x,X,Y){texts.push({t:String(x),y:Y,w:me.getTextWidth(String(x))});return t.apply(me,arguments);};this.rect=function(x,y,w,h){rects.push({y,h});return r.apply(me,arguments);};}];
+  ev.push(hook);try{await api.exportPdf(['MPI1-A'],d);}finally{ev.splice(ev.indexOf(hook),1);}
+  const leg=texts.filter(t=>/M\d : Étude/.test(t.t));
+  assert.ok(leg.length>=2,'plusieurs lignes');
+  for(const t of T)assert.equal(leg.filter(l=>l.t.includes(t)).length,1,t);
+  for(const l of leg)assert.ok(l.w<=269-6&&rects.some(r=>l.y-2.6>=r.y&&l.y+0.8<=r.y+r.h),l.t);
+  assert.ok(Math.max(...rects.map(r=>r.y+r.h))<=200,'tout tient dans la page');
+  assert.equal(out[0].pages,1);
+});

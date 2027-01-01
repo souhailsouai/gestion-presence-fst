@@ -370,6 +370,17 @@
   }
 
   /* ----- PDF (modèle du S1) : une page par jour partagé — les classes qui alternent sont sur la même feuille ----- */
+  /* Répartit des éléments (« M1 : titre ») sur autant de lignes qu'il faut, sans couper un élément en deux. */
+  const SEP='    ·    ';
+  function packLines(doc,items,width,size,head){
+    doc.setFont('helvetica','bold');doc.setFontSize(size);
+    const out=[];let cur=head||'';
+    for(const it of items){const t=cur&&cur!==head?cur+SEP+it:(cur+it);
+      if(cur&&cur!==head&&doc.getTextWidth(t)>width){out.push(cur);cur=it;}else cur=t;}
+    if(cur)out.push(cur);
+    return out.flatMap(l=>doc.getTextWidth(l)>width?doc.splitTextToSize(l,width):[l]);
+  }
+  const bandH=lines=>lines.length?2.2+lines.length*3.8:0;
   async function exportPdf(classes,d){
     const jsPDF=root.jspdf?.jsPDF;if(!jsPDF){toast('Le moteur PDF n\'est pas chargé.','err');return;}
     const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
@@ -399,24 +410,25 @@
       if(multi){box(X+c0,y,c1,9,[221,235,247]);doc.text('Classe',X+c0+c1/2,y+6,{align:'center'});}
       for(let g=0;g<G;g++){box(X+c0+c1+g*cw,y,cw,9,[221,235,247]);doc.text('G'+(g+1),X+c0+c1+g*cw+cw/2,y+6,{align:'center'});}y+=9;
       box(X,y,c0,8);doc.setFontSize(8.5);doc.text(slot?`${slot.start_time.slice(0,5).replace(':','H')} - ${slot.end_time.slice(0,5).replace(':','H')}`:'',X+c0/2,y+5.5,{align:'center'});if(multi)box(X+c0,y,c1,8);for(let g=0;g<G;g++)box(X+c0+c1+g*cw,y,cw,8);y+=8;
-      const legend=(d.manips||[]).filter(m=>m.title&&!/[^\u0000-\u024F\u2000-\u206F]/.test(m.title)).map(m=>`${m.code} : ${m.title}`).join('    ·    ');
-      const recap=slot?(d.manips||[]).filter(m=>m.active!==false).map(m=>{const st=(d.stations||[]).find(x=>x.weekday===slot.weekday&&x.manipulation_code===m.code);return st&&st.teacher_id?`${m.code} : ${tname(st.teacher_id)}`:null;}).filter(Boolean).join('    ·    '):'';
-      const rh=Math.min(17,(195-y-10-(legend?6:0)-(recap?6:0))/Math.max(rows.length,1));doc.setFontSize(10);
+      const legend=(d.manips||[]).filter(m=>m.title&&!/[^\u0000-\u024F\u2000-\u206F]/.test(m.title)).map(m=>`${m.code} : ${m.title}`),legendL=packLines(doc,legend,W-6,8.5);
+      const recap=slot?(d.manips||[]).filter(m=>m.active!==false).map(m=>{const st=(d.stations||[]).find(x=>x.weekday===slot.weekday&&x.manipulation_code===m.code);return st&&st.teacher_id?`${m.code} : ${tname(st.teacher_id)}`:null;}).filter(Boolean):[],recapL=recap.length?packLines(doc,recap,W-6,8.5,`Intervenants du ${(C().DAY_LABEL[slot.weekday]||'').toLowerCase()} : `):[];
+      const rh=Math.min(17,(198-y-8-bandH(legendL)-bandH(recapL))/Math.max(rows.length,1));doc.setFontSize(10);
       for(const r of rows){
         if(r.ex){box(X,y,c0,rh,[252,229,180]);box(X+c0,y,W-c0,rh,[252,229,180]);doc.setFontSize(10);doc.text(C().fmt(r.date),X+c0/2,y+rh/2+1.6,{align:'center'});doc.setTextColor(190,0,0);doc.text(`${r.ex} - aucun TP`,X+c0+(W-c0)/2,y+rh/2+1.5,{align:'center'});doc.setTextColor(20);}
         else{const tint=multi?TINT[names.indexOf(r.s.class_name)%TINT.length]:null;
           box(X,y,c0,rh,tint);doc.setFontSize(10);doc.text(C().fmt(r.date),X+c0/2,y+rh/2+1.6,{align:'center'});
           if(multi){box(X+c0,y,c1,rh,tint);doc.text(r.s.class_name,X+c0+c1/2,y+rh/2+1.6,{align:'center'});}doc.setFontSize(9.5);
           doc.setTextColor(31,73,125);
-          for(let g=0;g<G;g++){const x=r.s.slots.find(z=>z.group_no===g+1);box(X+c0+c1+g*cw,y,cw,rh);if(x){doc.text(`${x.manipulation_code}${x.room?' - Salle '+x.room:''}`,X+c0+c1+g*cw+cw/2,y+rh/2,{align:'center'});doc.setFontSize(7.5);doc.setFont('helvetica','normal');doc.text(tname(x.teacher_id),X+c0+c1+g*cw+cw/2,y+rh/2+4,{align:'center'});doc.setFontSize(9.5);doc.setFont('helvetica','bold');}}
+          for(let g=0;g<G;g++){const x=r.s.slots.find(z=>z.group_no===g+1);box(X+c0+c1+g*cw,y,cw,rh);if(x){const who=x.teacher_id?tname(x.teacher_id):'';doc.text(`${x.manipulation_code}${x.room?' - Salle '+x.room:''}`,X+c0+c1+g*cw+cw/2,y+rh/2+(who?-0.4:1.5),{align:'center'});doc.setFontSize(7.5);doc.setFont('helvetica','normal');if(who)doc.text(who,X+c0+c1+g*cw+cw/2,y+rh/2+2.9,{align:'center'});doc.setFontSize(9.5);doc.setFont('helvetica','bold');}}
           doc.setTextColor(20);}
         y+=rh;
       }
       const lastOf=n=>{const l=list.filter(s=>s.class_name===n);return l.length?l[l.length-1].session_date:null;};
       const foot=names.map(n=>{const l=lastOf(n);return l?`${n} : dernière séance ${C().DAY_LABEL[C().weekdayOf(l)].toLowerCase()} ${C().fmt(l)}`:null;}).filter(Boolean).join('   ·   ');
       box(X,y,W,8,[230,230,230]);doc.setFont('helvetica','italic');doc.setFontSize(8);doc.text(`Planning arrêté au ${C().fmt(C().addDays(b,1))} - ${foot}`,X+W/2,y+5.3,{align:'center'});doc.setFont('helvetica','bold');
-      if(legend){y+=8;box(X,y,W,6,[243,241,234]);doc.setFontSize(8.5);doc.setTextColor(20);doc.text(legend,X+W/2,y+4.1,{align:'center',maxWidth:W-4});}
-      if(recap){y+=legend?6:8;box(X,y,W,6,[221,235,247]);doc.setFontSize(8.5);doc.setTextColor(20);doc.text(`Intervenants du ${(C().DAY_LABEL[slot.weekday]||'').toLowerCase()} : ${recap}`,X+W/2,y+4.1,{align:'center',maxWidth:W-4});}
+      y+=8;
+      // La hauteur de chaque bande suit le nombre de lignes.
+      for(const [lines,rgb] of [[legendL,[243,241,234]],[recapL,[221,235,247]]])if(lines.length){const h=bandH(lines);box(X,y,W,h,rgb);doc.setFontSize(8.5);doc.setTextColor(20);lines.forEach((l,i)=>doc.text(l,X+W/2,y+4.1+i*3.8,{align:'center'}));y+=h;}
     }
     if(first){toast('Aucune séance à exporter.','err');return;}
     doc.save(pages.length===1?`Planning_${pages[0].list.map(c=>c.class_name).join('_')}_TP_Physique_S2.pdf`:'Planning_TP_Physique_S2.pdf');
@@ -461,7 +473,7 @@
       doc.setFontSize(9.5);doc.setFont('helvetica','bold');doc.text('Code',M+16,y);doc.text('Intitulé',M+110,y,{align:'center'});doc.text('Salle',W-M-28,y,{align:'center'});y+=1.5;doc.setLineWidth(0.4);doc.line(M+12,y,W-M-12,y);y+=6;
       for(const m of d.manips){const st=d.stations.find(x=>x.weekday===bk.weekday&&x.manipulation_code===m.code);
         doc.setFont('helvetica','bold');doc.text(m.code,M+16,y);doc.setFont('helvetica','normal');doc.text(m.title&&latin(m.title)?m.title:'.....................................................................................',M+30,y);
-        doc.text(st?.room?String(st.room):'..................',W-M-28,y,{align:'center'});y+=1.8;doc.setLineWidth(0.2);doc.line(M+12,y,W-M-12,y);y+=6;}
+        doc.text(String(st?.room||m.room||'..................'),W-M-28,y,{align:'center'});y+=1.8;doc.setLineWidth(0.2);doc.line(M+12,y,W-M-12,y);y+=6;}
       y+=4;doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text('Repérage des groupes',W/2,y,{align:'center'});y+=2.5;
       const Gm=Math.max(...Gs),gw=(IW-24)/Gm;for(let g=0;g<Gm;g++){const c=GROUP_RGB[g%GROUP_RGB.length];band(M+12+g*gw,y,gw,7,c,'G'+(g+1),10,ink(c));}y+=15;
       doc.setFont('helvetica','italic');doc.setFontSize(9.5);doc.setTextColor(40);doc.text('Présence / absence à renseigner dans les cases. Manipulations prévues indiquées sous chaque date (à corriger à la main si besoin).',W/2,y,{align:'center'});

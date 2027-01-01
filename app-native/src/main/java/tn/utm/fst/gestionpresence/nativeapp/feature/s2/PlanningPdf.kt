@@ -76,7 +76,10 @@ object PlanningPdf {
             for (g in 0 until groupCount) box(X + c0 + c1 + g * cw, y, cw, 8f)
             y += 8f
             val recap = slot?.first?.let { recapByDay[it] }.orEmpty()
-            val rh = minOf(17f, (195f - y - 10f - (if (legend.isNotBlank()) 6f else 0f) - (if (recap.isNotBlank()) 6f else 0f)) / maxOf(rows.size, 1))
+            val band85 = txt(8.5f); val inMm = { t: String -> band85.measureText(t) / MM }
+            val legendL = packLines(legend.split(SEP), W - 6f, measure = inMm)
+            val recapL = packLines(recap.split(SEP), W - 6f, "Intervenants du ${slot?.first?.let { DAY_LABEL[it] }?.lowercase().orEmpty()} : ", inMm)
+            val rh = minOf(17f, (198f - y - 8f - bandH(legendL) - bandH(recapL)) / maxOf(rows.size, 1))
             rows.forEach { (date, s) ->
                 if (s == null) {
                     box(X, y, c0, rh, Color.rgb(252, 229, 180)); box(X + c0, y, W - c0, rh, Color.rgb(252, 229, 180))
@@ -89,8 +92,8 @@ object PlanningPdf {
                     for (g in 0 until groupCount) {
                         box(X + c0 + c1 + g * cw, y, cw, rh)
                         s.slots.firstOrNull { it.groupNo == g + 1 }?.let { x ->
-                            text("${x.manipulation}${x.room?.takeIf { it.isNotBlank() }?.let { " - Salle $it" } ?: ""}", X + c0 + c1 + g * cw + cw / 2, y + rh / 2, txt(9.5f, color = Color.rgb(31, 73, 125)))
-                            text(teacherName(x.teacherId), X + c0 + c1 + g * cw + cw / 2, y + rh / 2 + 4f, txt(7.5f, bold = false, color = Color.rgb(31, 73, 125)))
+                            text("${x.manipulation}${x.room?.takeIf { it.isNotBlank() }?.let { " - Salle $it" } ?: ""}", X + c0 + c1 + g * cw + cw / 2, y + rh / 2 + (if (x.teacherId != null) -0.4f else 1.5f), txt(9.5f, color = Color.rgb(31, 73, 125)))
+                            if (x.teacherId != null) text(teacherName(x.teacherId), X + c0 + c1 + g * cw + cw / 2, y + rh / 2 + 2.9f, txt(7.5f, bold = false, color = Color.rgb(31, 73, 125)))
                         }
                     }
                 }
@@ -100,8 +103,11 @@ object PlanningPdf {
             val foot = names.mapNotNull { n -> list.lastOrNull { it.className == n }?.let { LocalDate.parse(it.date) }?.let { l -> "$n : dernière séance ${DAY_LABEL[l.dayOfWeek.value]?.lowercase()} ${S2Admin.fmt(l.toString())}" } }.joinToString("   ·   ")
             box(X, y, W, 8f, Color.rgb(230, 230, 230))
             text("Planning arrêté au ${S2Admin.fmt(lastDate.plusDays(1).toString())} - $foot", X + W / 2, y + 5.3f, txt(8f, bold = false, italic = true))
-            if (legend.isNotBlank()) { y += 8f; box(X, y, W, 6f, Color.rgb(243, 241, 234)); text(legend, X + W / 2, y + 4.1f, txt(8.5f)) }
-            if (recap.isNotBlank()) { y += if (legend.isNotBlank()) 6f else 8f; box(X, y, W, 6f, Color.rgb(221, 235, 247)); text("Intervenants du ${DAY_LABEL[slot!!.first]?.lowercase()} : $recap", X + W / 2, y + 4.1f, txt(8.5f)) }
+            y += 8f
+            // La hauteur de chaque bande suit le nombre de lignes.
+            listOf(legendL to Color.rgb(243, 241, 234), recapL to Color.rgb(221, 235, 247)).forEach { (lines, rgb) ->
+                if (lines.isNotEmpty()) { box(X, y, W, bandH(lines), rgb); lines.forEachIndexed { i, l -> text(l, X + W / 2, y + 4.1f + i * 3.8f, txt(8.5f)) }; y += bandH(lines) }
+            }
             doc.finishPage(page)
         }
         if (pages == 0) { doc.close(); return null }
@@ -111,6 +117,27 @@ object PlanningPdf {
         doc.close()
         return file
     }
+
+    private const val SEP = "    ·    "
+    /** Répartit des éléments (« M1 : titre ») sur autant de lignes qu'il faut, sans en couper un (même règle que le site). */
+    fun packLines(items: List<String>, width: Float, head: String = "", measure: (String) -> Float): List<String> {
+        val out = mutableListOf<String>(); var cur = head
+        fun push(item: String) {
+            val first = cur == head
+            val t = if (first) cur + item else cur + SEP + item
+            if (!first && measure(t) > width) { out += cur; cur = item } else cur = t
+        }
+        items.filter { it.isNotBlank() }.forEach(::push)
+        if (cur.isNotBlank() && cur != head) out += cur
+        return out.flatMap { l ->
+            if (measure(l) <= width) listOf(l) else buildList {
+                var x = ""
+                l.split(' ').forEach { w -> val t = if (x.isEmpty()) w else "$x $w"; if (x.isNotEmpty() && measure(t) > width) { add(x); x = w } else x = t }
+                if (x.isNotBlank()) add(x)
+            }
+        }
+    }
+    private fun bandH(lines: List<String>) = if (lines.isEmpty()) 0f else 2.2f + lines.size * 3.8f
 
     fun share(context: Context, file: File) {
         val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
